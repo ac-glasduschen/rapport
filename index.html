@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rapport AC</title>
+<meta name="theme-color" content="#eef6f9">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Rapport AC">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="hd"><div class="wrap bar"><span></span><h1>Einsätze</h1><span></span></div></header>
+<main class="wrap" id="main"><p class="mut">App wird geladen…</p></main>
+<div id="ov"><div class="dlg" id="dlg"></div></div>
+<div id="toast" role="status"></div>
+<input type="file" id="camIn" accept="image/*" capture="environment" hidden>
+<input type="file" id="galIn" accept="image/*" multiple hidden>
+<script src="config.js"></script>
+<script src="jspdf.umd.min.js"></script>
+<script src="msal-browser.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

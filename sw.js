@@ -1,0 +1,27 @@
+/* Offline-Speicher der App. Bei jeder neuen Version VERSION erhöhen. */
+const VERSION = 'rapport-ac-1';
+const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png',
+  './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js'];
+const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+const fromCache = req => caches.match(req, { ignoreSearch: req.url.startsWith(self.location.origin) }).then(hit => hit || fetch(req).then(res => {
+  if (res.ok || res.type === 'opaque') { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
+  return res;
+}));
+self.addEventListener('fetch', e => {
+  const req = e.request, url = new URL(req.url);
+  if (req.method !== 'GET') return;
+  if (FONTS.includes(url.origin)) { e.respondWith(fromCache(req)); return; }   // Schriften auch offline
+  if (url.origin !== location.origin) return;   // Microsoft/OneDrive nie zwischenspeichern
+  if (req.mode === 'navigate') {
+    e.respondWith(fetch(req).catch(() => caches.match('./index.html')));
+    return;
+  }
+  e.respondWith(fromCache(req));
+});
