@@ -6,9 +6,15 @@
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CFG=Object.assign({clientId:'',authority:'https://login.microsoftonline.com/common',kundenPfad:'KUNDEN ORDNER',appPfad:'Rapport-App'},window.RAPPORT_CONFIG||{});
-const ARTEN=[['Ausmass','Ausm'],['Service','Serv'],['Montage','Mont'],['Erweiterung','Erw']];
+const ARTEN=[['Ausmass','Ausm'],['Service','Serv'],['Montage','Mont'],['Erweiterung','Erw'],['Lieferung','Lief']];
 const LOES=['Runddusche','Eckdusche','Nische','Seitenwand alleinstehend','Badewannenabtrennung'];
-const ZAHL=['Twint','Bar','Rechnung'];
+const ZAHL=['Twint','Bar','Bar Euro','Rechnung'];
+/* Dienstleistungs-Codes wie in der Hersteller-App; die Bezeichnung lässt sich in der Zeile anpassen */
+const CODES=[['ABHOLUNG','Abholung'],['AUSMASS','Ausmass'],['SCHADENAUFNAHME','Schadenaufnahme'],['SERVICEZEIT','Servicezeit','h'],['SILIKON NEU','Silikonfugen neu'],['SILIKON NEU 2','Silikonfugen neu (2)'],['FEINSTEINZEUG','Feinsteinzeug'],
+['MONTAGE ECKE','Montage Eckdusche'],['MONTAGE NISCHE','Montage Nische'],['MONTAGE 5ECK','Montage Fünfeckdusche'],['MONTAGE U-LÖSUNG','Montage U-Lösung'],['MONTAGE RUND','Montage Runddusche'],['MONTAGE BW','Montage Badewannenabtrennung'],
+['MONTAGE SWA','Montage Seitenwand alleinstehend'],['MONTAGE SONDER','Montage Sonderlösung'],['MONTAGE RENO','Montage Reno'],['DEMONTAGE ECK','Demontage Eckdusche'],['DEMONTAGE NISCH','Demontage Nische']];
+const EINH=['Stk','m','m²','Set','Pack','Tube','h','Pauschal'];
+const FOLGE=['Erledigt','Neuer Termin','Offerte','Bestellung','Lieferung','Fehlermeldung Hersteller'];
 const DIENST=['Abholung im Baumarkt','Silikonfugen ersetzen','Silikonfugen neu (ohne Ersetzen)','Dichtungen ersetzen','Rollen ersetzen','Montage','Demontage','Entsorgung','Elysion Wasserfilter installieren'];
 const GLAS=['ESG klar','ESG klar, eisenarm','ESG satiniert','ESG mit Beschichtung','VSG klar'];
 const DICKE=['6 mm','8 mm','10 mm','12 mm'];
@@ -26,7 +32,10 @@ gal:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
 doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 2.5h8l4 4v15H6z"/><path d="M14 2.5v4h4M9 13h6M9 17h6"/></svg>',
 cloud:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/><path d="M12 15V10m-2.5 2.5L12 10l2.5 2.5"/></svg>',
 sync:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16m0 4v-4h-4"/></svg>',
-pen:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21c3-1 4-4 6-4s1 3 4 3 4-2 8-2"/><path d="m14 4 4 4-8 8H6v-4z"/></svg>'};
+pen:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21c3-1 4-4 6-4s1 3 4 3 4-2 8-2"/><path d="m14 4 4 4-8 8H6v-4z"/></svg>',
+play:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>',
+stop:'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+mail:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>'};
 const SHAPE={
 'Runddusche':'<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 5h22v4M5 5v22h4"/><path d="M27 9A18 18 0 0 1 9 27"/></svg>',
 'Eckdusche':'<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 5h22v4M5 5v22h4"/><path d="M27 9v18H9"/></svg>',
@@ -56,21 +65,28 @@ const stable=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x
 const short=a=>(ARTEN.find(x=>x[0]===a)||[a,(a||'–').slice(0,4)])[1];
 const nrm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
 function blank(){return{id:'e'+Date.now().toString(36),nr:'',datum:iso(new Date()),zeitVon:'',zeitBis:'',art:'Service',status:'offen',
-kunde:{name:'',vorname:'',strasse:'',plz:'',ort:'',tel:'',email:''},kontakt:'',auftragsnr:'',hersteller:'',modell:'',beschreibung:'',anweisungen:'',
-aufwand:{ankunft:'',ende:'',anfahrt:'',pause:''},material:[],dienst:[],loesung:'',bezahlung:'',glas:{art:'',dicke:'',masse:'',beschlaege:'',silikon:''},
-taetigkeiten:'',bemerkung:'',fotos:[],unterschrift:null,abgeschlossen:null,ordner:'',ablage:null}}
-function norm(v,id){const o=Object.assign(blank(),v||{});o.id=id||o.id;
+kunde:{name:'',vorname:'',strasse:'',plz:'',ort:'',tel:'',email:''},kontakt:'',kontaktTel:'',standort:'',auftragsnr:'',meldungsnr:'',abnr:'',hersteller:'',modell:'',materialort:'',beschreibung:'',anweisungen:'',
+aufwand:{ankunft:'',ende:'',weitere:[],pause:'',anfahrt:'',rueckfahrt:''},material:[],dienst:[],loesung:'',bezahlung:'',glas:{art:'',dicke:'',masse:'',beschlaege:'',silikon:''},
+taetigkeiten:'',bemerkung:'',folge:[],fotos:[],unterschrift:null,abgeschlossen:null,ordner:'',ablage:null}}
+function norm(v,id){const b=blank(),o=Object.assign(blank(),v||{});o.id=id||o.id;
 for(const k of['kunde','aufwand','glas'])o[k]=Object.assign(blank()[k],(v&&v[k])||{});
-for(const k of['material','dienst','fotos'])if(!Array.isArray(o[k]))o[k]=[];
+for(const k of['material','dienst','fotos','folge'])if(!Array.isArray(o[k]))o[k]=[];
+if(!Array.isArray(o.aufwand.weitere))o.aufwand.weitere=[];
+for(const k in b)if(typeof b[k]==='string'&&o[k]==null)o[k]='';
 for(const k of Object.keys(o.kunde))o.kunde[k]=o.kunde[k]==null?'':String(o.kunde[k]);
 return o}
-function calc(o){const a=o.aufwand;const s=mins(a.ankunft),e=mins(a.ende);let arb=null;
-if(s!=null&&e!=null){let d=e-s;if(d<0)d+=1440;arb=Math.max(0,d-num(a.pause))}
-const arbH=arb==null?null:q4(arb),anfH=q4(num(a.anfahrt));return{arbH,anfH,tot:arbH==null?null:arbH+anfH}}
+/* Arbeitszeiten: Ankunft–Fertig plus weitere Zeiten nach einem Unterbruch */
+const ivs=o=>{const a=o.aufwand;return[{von:a.ankunft,bis:a.ende},...a.weitere]};
+const ivMin=iv=>{const s=mins(iv.von),e=mins(iv.bis);if(s==null||e==null)return null;let d=e-s;if(d<0)d+=1440;return d};
+const zwTxt=iv=>{const d=ivMin(iv||{});return d==null?'–':hf(q4(d))};
+const runTxt=o=>{const all=ivs(o),l=all[all.length-1];return l.von&&!l.bis?durTxt(l.von,nowHM()):''};
+function calc(o){const a=o.aufwand;let sum=0,any=false;for(const iv of ivs(o)){const d=ivMin(iv);if(d!=null){sum+=d;any=true}}
+const arb=any?Math.max(0,sum-num(a.pause)):null;
+const arbH=arb==null?null:q4(arb),anfH=q4(num(a.anfahrt)+num(a.rueckfahrt));return{arbH,anfH,tot:arbH==null?null:arbH+anfH}}
 
 /* ---------- Lokaler Speicher ---------- */
 const KEY='rapport-ac-v1';
-let L={orders:{},dirty:{},gone:{},meta:{},firma:{name:'A. Corso Glas-Duschen',adresse:'',tel:'',email:'',web:''},cfg:{kundenPfad:CFG.kundenPfad,appPfad:CFG.appPfad},kunden:null,ui:{filter:'offen',day:'',fotoTyp:'vorher'}};
+let L={orders:{},dirty:{},gone:{},meta:{},firma:{name:'A. Corso Glas-Duschen',adresse:'',tel:'',email:'',web:'',techniker:''},katalog:null,cfg:{kundenPfad:CFG.kundenPfad,appPfad:CFG.appPfad},kunden:null,ui:{filter:'offen',day:'',fotoTyp:'vorher'}};
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s){for(const k in s)L[k]=s[k];L.ui=Object.assign({filter:'offen',day:'',fotoTyp:'vorher'},s.ui||{});L.cfg=Object.assign({kundenPfad:CFG.kundenPfad,appPfad:CFG.appPfad},s.cfg||{});L.meta=L.meta||{}}}catch(e){}
 for(const id in L.orders)L.orders[id]=norm(L.orders[id],id);
 let lsWarned=false;
@@ -164,7 +180,10 @@ const res=await putFile(ordersDir()+'/'+id+'.json',new Blob([snap],{type:'applic
 L.meta[id]={mod:res.lastModifiedDateTime};if(stable(L.orders[id])===snap)delete L.dirty[id];persist()}
 let setT=null;
 async function pullSettings(){try{const t=await readText(L.cfg.appPfad+'/einstellungen.json');if(t){const v=JSON.parse(t);if(v&&v.firma&&!L.firmaDirty)L.firma=Object.assign(L.firma,v.firma)}}catch(e){if(e&&e.code==='login')throw e}
-if(L.firmaDirty){await putFile(L.cfg.appPfad+'/einstellungen.json',new Blob([JSON.stringify({firma:L.firma},null,2)]),'application/json');L.firmaDirty=false}}
+if(L.firmaDirty){await putFile(L.cfg.appPfad+'/einstellungen.json',new Blob([JSON.stringify({firma:L.firma},null,2)]),'application/json');L.firmaDirty=false}
+/* Optionaler Katalog <appPfad>/katalog.json: {"material":[{"nr","bez","einheit"}],"dienst":[{"code","bez","einheit"}]} */
+if(!L.katalogT||Date.now()-L.katalogT>10*60000){try{const t=await readText(L.cfg.appPfad+'/katalog.json');L.katalogT=Date.now();
+if(t){const v=JSON.parse(t);if(v&&typeof v==='object')L.katalog={material:Array.isArray(v.material)?v.material:[],dienst:Array.isArray(v.dienst)?v.dienst:[]}}else L.katalog=null}catch(e){if(e&&e.code==='login')throw e}}}
 const timers={};
 function save(o,quick){o.geaendert=new Date().toISOString();L.orders[o.id]=o;L.dirty[o.id]=1;persist();clearTimeout(timers.s);
 timers.s=setTimeout(syncAll,quick?100:1500);if(auth==='ok')setSync('busy')}
@@ -234,7 +253,7 @@ const b=await idb.get(id);if(b){urls[id]=URL.createObjectURL(b);im.src=urls[id]}
 function renderHeader(){
 const right=`<div class="sync" id="sync"><span></span><i></i></div>`;
 if(view==='list'){$('#hd').innerHTML=`<div class="wrap bar"><button class="ib" data-act="settings" aria-label="Einstellungen"><img class="logo" src="logo.png" alt="AC Corso Glas-Duschen"></button><h1>Einsätze</h1>${right}</div>`}
-else{const o=cur();const tabs=[['einsatz','Einsatz'],['aufwand','Aufwand'],['arbeiten','Arbeiten'],['fotos',`Fotos (${o.fotos.length})`],['rapport','Rapport']];
+else{const o=cur();const tabs=[['einsatz','Einsatz'],['verlauf','Verlauf'],['aufwand','Aufwand'],['arbeiten','Arbeiten'],['fotos',`Fotos (${o.fotos.length})`],['rapport','Rapport']];
 $('#hd').innerHTML=`<div class="wrap bar"><button class="ib" data-act="back" aria-label="Zurück">${IC.back}</button><h1>${esc(o.nr||'Neuer Einsatz')}<small>${esc(nameVn(o))}</small></h1>${right}</div>
 <div class="wrap tabs" role="tablist">${tabs.map(([k,t])=>`<button role="tab" data-act="tab" data-v="${k}" aria-selected="${tab===k}">${esc(t)}</button>`).join('')}</div>`}
 setSync()}
@@ -249,7 +268,7 @@ function renderList(){
 const today=iso(new Date());const q=(L.ui.q||'').toLowerCase().trim();
 let list=Object.values(L.orders).filter(o=>L.ui.filter==='alle'||o.status===L.ui.filter);
 if(L.ui.day)list=list.filter(o=>o.datum===L.ui.day);
-if(q)list=list.filter(o=>[o.nr,o.auftragsnr,o.kunde.name,o.kunde.vorname,o.kunde.ort,o.kunde.strasse,o.beschreibung,o.modell,o.hersteller].join(' ').toLowerCase().includes(q));
+if(q)list=list.filter(o=>[o.nr,o.auftragsnr,o.meldungsnr,o.abnr,o.kunde.name,o.kunde.vorname,o.kunde.ort,o.kunde.strasse,o.beschreibung,o.modell,o.hersteller].join(' ').toLowerCase().includes(q));
 const desc=L.ui.filter==='abgeschlossen';
 list.sort((a,b)=>((a.datum||'9')+(a.zeitVon||'99')).localeCompare((b.datum||'9')+(b.zeitVon||'99'))*(desc?-1:1));
 const groups=[];for(const o of list){const g=groups[groups.length-1];if(g&&g.d===o.datum)g.l.push(o);else groups.push({d:o.datum,l:[o]})}
@@ -265,10 +284,10 @@ ${groups.length?groups.map(g=>`<div class="grp ${g.d&&g.d<today&&L.ui.filter==='
 ${Object.keys(L.orders).some(id=>id.startsWith('demo-'))?'<p class="sample">Einsätze mit Nummer „Beispiel“ sind erfundene Musterdaten zum Ausprobieren.</p>':''}
 <button class="fab" data-act="new">+ Neuer Einsatz</button>`}
 function card(o){const done=o.status==='abgeschlossen';const adr=[o.kunde.strasse,clean(`${o.kunde.plz} ${o.kunde.ort}`)].filter(Boolean).join(', ');
-const wait=(outSum[o.id]||[]).length;
+const wait=(outSum[o.id]||[]).length,fl=o.folge.filter(x=>x!=='Erledigt');
 return`<button class="card ${done?'done':''}" data-act="open" data-id="${esc(o.id)}"><span class="kind">${esc(short(o.art))}</span>
-<span class="mid"><span class="meta">${esc(o.nr||'ohne Nr.')}${o.auftragsnr?' · M: '+esc(o.auftragsnr):''}${o.hersteller?' · '+esc(o.hersteller):''}</span><b>${esc(nameVn(o))}</b>
-<span class="desc">${esc(o.beschreibung||o.modell||'')}</span><span class="ort">${esc(adr)}</span>${done?`<span class="ok">✓ abgeschlossen${o.abgeschlossen&&!o.abgeschlossen.mitUnterschrift?' (ohne Unterschrift)':''}${wait?' · Ablage ausstehend':o.ablage&&o.ablage.status==='fertig'?' · in OneDrive':''}</span>`:''}<span class="dur">${durTxt(o.zeitVon,o.zeitBis)}</span></span>
+<span class="mid"><span class="meta">${esc(o.nr||'ohne Nr.')}${o.meldungsnr?' · M: '+esc(o.meldungsnr):o.auftragsnr?' · Auftr. '+esc(o.auftragsnr):''}${o.hersteller?' · '+esc(o.hersteller):''}</span><b>${esc(nameVn(o))}</b>
+<span class="desc">${esc(o.beschreibung||o.modell||'')}</span><span class="ort">${esc(adr)}</span>${done?`<span class="ok">✓ abgeschlossen${o.abgeschlossen&&!o.abgeschlossen.mitUnterschrift?' (ohne Unterschrift)':''}${wait?' · Ablage ausstehend':o.ablage&&o.ablage.status==='fertig'?' · in OneDrive':''}${fl.length?`<span class="todo"> · Noch offen: ${esc(fl.join(', '))}</span>`:''}</span>`:''}<span class="dur">${durTxt(o.zeitVon,o.zeitBis)}</span></span>
 <span class="time"><span>${esc(o.zeitVon||'–:–')}</span><i></i><span>${esc(o.zeitBis||'')}</span></span></button>`}
 
 /* ---------- Ansicht: Einsatz ---------- */
@@ -285,10 +304,12 @@ ${inp('kunde.name','Name',o.kunde.name,'autocomplete="off"')}${inp('kunde.vornam
 <div class="full">${inp('kunde.strasse','Strasse, Nr.',o.kunde.strasse,'autocomplete="off"')}</div>
 ${inp('kunde.plz','PLZ',o.kunde.plz,'inputmode="numeric" autocomplete="off"')}${inp('kunde.ort','Ort',o.kunde.ort,'autocomplete="off"')}
 ${inp('kunde.tel','Telefon',o.kunde.tel,'type="tel" autocomplete="off"')}${inp('kunde.email','E-Mail',o.kunde.email,'type="email" autocomplete="off"')}
-<div class="full">${inp('kontakt','Kontaktperson vor Ort',o.kontakt,'placeholder="falls nicht der Kunde selbst"')}</div>
+${inp('kontakt','Kontaktperson vor Ort',o.kontakt,'placeholder="falls nicht der Kunde selbst"')}${inp('kontaktTel','Telefon Kontaktperson',o.kontaktTel,'type="tel" autocomplete="off"')}
+<div class="full">${inp('standort','Standort Anlage',o.standort,'placeholder="z. B. 1. OG, Badezimmer"')}</div>
 <h2 class="full">Auftrag</h2>
-${inp('auftragsnr','Auftragsnummer',o.auftragsnr)}${inp('hersteller','Hersteller / Auftraggeber',o.hersteller,'placeholder="leer = Direktauftrag"')}
-<div class="full">${inp('modell','Modell der Duschkabine',o.modell)}</div>
+${inp('auftragsnr','Auftragsnummer',o.auftragsnr)}${inp('meldungsnr','Meldungs-Nr. (Hersteller)',o.meldungsnr)}
+${inp('abnr','AB-Nummer (Auftragsbestätigung)',o.abnr)}${inp('hersteller','Hersteller / Auftraggeber',o.hersteller,'placeholder="leer = Direktauftrag"')}
+${inp('modell','Modell der Duschkabine',o.modell)}${inp('materialort','Materialstandort',o.materialort,'placeholder="z. B. beim Kunden, Lager, Baumarkt"')}
 <label class="full">Auftrag – Beschreibung<textarea data-f="beschreibung">${esc(o.beschreibung)}</textarea></label>
 <label class="full">Auftrag – Anweisungen<textarea data-f="anweisungen">${esc(o.anweisungen)}</textarea></label>
 <div class="full row"><button class="btn" data-act="edit">Fertig</button><span class="grow"></span><button class="btn ghost" data-act="delOrder">${IC.x} Einsatz löschen</button></div></div>`;
@@ -296,24 +317,92 @@ const k=o.kunde,adr=[k.strasse,clean(`${k.plz} ${k.ort}`)].filter(Boolean);
 const map=adr.length?`<a href="https://maps.apple.com/?q=${encodeURIComponent(adr.join(', '))}" target="_blank" rel="noopener">${esc(adr.join(', '))}</a>`:'';
 const tel=k.tel?`<a href="tel:${esc(k.tel.replace(/[^\d+]/g,''))}">${esc(k.tel)}</a>`:'';
 const mail=k.email?`<a href="mailto:${esc(k.email)}">${esc(k.email)}</a>`:'';
-return`<div class="info"><div><h2>Kunde / Objektadresse</h2>${kv('Name',esc(full(o))||'–')}${kv('Adresse',map)}${kv('Telefon',tel)}${kv('E-Mail',mail)}${kv('Kontaktperson',esc(o.kontakt))}</div>
-<div><h2>Einsatz</h2>${kv('Auftragsart',esc(o.art))}${kv('Termin',esc(dLong(o.datum))+(o.zeitVon?`, ${esc(o.zeitVon)}–${esc(o.zeitBis)}`:''))}${kv('Einsatz-Nr.',esc(o.nr))}${kv('Auftragsnummer',esc(o.auftragsnr))}${kv('Hersteller',esc(o.hersteller)||'Direktauftrag')}${kv('Modell',esc(o.modell))}</div></div>
+const route=adr.length?` <a class="route" href="https://maps.apple.com/?daddr=${encodeURIComponent(adr.join(', '))}&dirflg=d" target="_blank" rel="noopener">Route</a>`:'';
+const kon=[esc(o.kontakt),o.kontaktTel?`<a href="tel:${esc(o.kontaktTel.replace(/[^\d+]/g,''))}">${esc(o.kontaktTel)}</a>`:''].filter(Boolean).join(' · ');
+return`<div class="info"><div><h2>Kunde / Objektadresse</h2>${kv('Name',esc(full(o))||'–')}${kv('Adresse',map&&map+route)}${kv('Telefon',tel)}${kv('E-Mail',mail)}${kv('Kontaktperson',kon)}${kv('Standort Anlage',esc(o.standort))}</div>
+<div><h2>Einsatz</h2>${kv('Auftragsart',esc(o.art))}${kv('Termin',esc(dLong(o.datum))+(o.zeitVon?`, ${esc(o.zeitVon)}–${esc(o.zeitBis)}`:''))}${kv('Einsatz-Nr.',esc(o.nr))}${kv('Meldungs-Nr.',esc(o.meldungsnr))}${kv('Auftragsnummer',esc(o.auftragsnr))}${kv('AB-Nummer',esc(o.abnr))}${kv('Hersteller',esc(o.hersteller)||'Direktauftrag')}${kv('Modell',esc(o.modell))}${kv('Materialstandort',esc(o.materialort))}</div></div>
 <hr class="rule"><h2>Auftrag – Beschreibung</h2><p class="txt">${esc(o.beschreibung)||'<span class="mut">–</span>'}</p>
 <h2>Auftrag – Anweisungen</h2><p class="txt">${esc(o.anweisungen)||'<span class="mut">–</span>'}</p>
 <div class="row" style="margin-top:24px"><button class="btn" data-act="edit">Einsatzdaten bearbeiten</button><button class="btn plain" data-act="tab" data-v="aufwand">Weiter zu Aufwand</button></div>`}
+/* ---------- Verlauf: frühere Einsätze + Kundenordner ---------- */
+const sameKunde=(a,b)=>{const n=nrm(a.kunde.name);if(!n||n!==nrm(b.kunde.name))return false;const v1=nrm(a.kunde.vorname),v2=nrm(b.kunde.vorname);if(v1&&v2&&v1!==v2)return false;
+const s1=nrm(a.kunde.strasse).split(' ')[0],s2=nrm(b.kunde.strasse).split(' ')[0];return!(s1&&s2&&s1!==s2)};
+const akten={};
+const ext=n=>{const i=String(n).lastIndexOf('.');return i>0?n.slice(i+1).toUpperCase().slice(0,4):'Datei'};
+function tabVerlauf(o){const same=Object.values(L.orders).filter(x=>x.id!==o.id&&sameKunde(x,o)).sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
+return`<h2>Frühere Einsätze bei diesem Kunden</h2>${same.length?`<div class="hist">${same.map(x=>`<button class="hrow" data-act="open" data-id="${esc(x.id)}"><span class="kind">${esc(short(x.art))}</span><span class="hm"><span><b>${esc(dShort(x.datum)||'ohne Datum')}</b> · ${esc(x.art)}${x.nr?' · '+esc(x.nr):''}${x.status==='abgeschlossen'?' · <span class="okc">✓ abgeschlossen</span>':''}</span><span class="mut">${esc(String(x.taetigkeiten||x.beschreibung||'').replace(/\s+/g,' ').slice(0,160))}</span></span></button>`).join('')}</div>`:'<p class="mut">Keine früheren Einsätze in der App.</p>'}
+<h2>Kundenordner in OneDrive</h2><div id="akten">${aktenHtml(o)}</div>
+<div class="row" style="margin-top:18px"><button class="btn plain" data-act="tab" data-v="aufwand">Weiter zu Aufwand</button></div>`}
+function aktenHtml(o){if(auth!=='ok')return'<p class="mut">Sichtbar, sobald Sie mit Microsoft angemeldet sind.</p>';
+if(!online())return'<p class="mut">Offline – der Kundenordner ist nur mit Internet sichtbar.</p>';
+const a=akten[o.id];if(!a||(a.path&&o.ordner&&a.path!==o.ordner)){loadAkten(o);return'<p class="mut">Kundenordner wird gelesen…</p>'}
+if(a.busy)return'<p class="mut">Kundenordner wird gelesen…</p>';
+if(a.err)return`<p class="mut">${esc(a.err)}</p><button class="btn plain" data-act="aktenReload">Nochmals versuchen</button>`;
+if(a.many)return`<p class="mut">Es gibt mehrere passende Kundenordner.</p><button class="btn plain" data-act="pickFolder">Ordner wählen</button>`;
+if(a.neu)return`<p class="mut">Für diesen Kunden gibt es noch keinen Ordner. Er wird beim Abschliessen angelegt: <b>${esc(a.path.split('/').pop())}</b></p><button class="btn plain" data-act="pickFolder">Anderen Ordner wählen</button>`;
+const it=a.items.slice().sort((x,y)=>(!!y.folder-!!x.folder)||String(y.lastModifiedDateTime).localeCompare(String(x.lastModifiedDateTime)));
+return`<div class="folder"><code>${esc(a.path.split('/').slice(-2).join(' / '))}</code>${a.url?`<a class="btn plain" href="${esc(a.url)}" target="_blank" rel="noopener">In OneDrive öffnen</a>`:''}<button class="btn plain" data-act="pickFolder">Ordner ändern</button></div>
+${it.length?`<div class="files">${it.slice(0,80).map(f=>`<a class="fl" href="${esc(f.webUrl)}" target="_blank" rel="noopener"><span class="ft">${f.folder?'Ordner':esc(ext(f.name))}</span><span class="fn">${esc(f.name)}</span><small>${f.lastModifiedDateTime?esc(dShort(iso(new Date(f.lastModifiedDateTime)))):''}</small></a>`).join('')}</div>${it.length>80?`<p class="note">und ${it.length-80} weitere – in OneDrive öffnen.</p>`:''}`:'<p class="mut">Der Ordner ist leer.</p>'}`}
+async function loadAkten(o){const id=o.id;if(akten[id]&&akten[id].busy)return;akten[id]={busy:true};let res=null;
+try{let p=o.ordner;
+if(!p){const s=await suggestFolder(o);if(s.many)res={many:true};else p=s.path}
+if(!res){const r=await gfetch(pathUrl(p));if(r.status===404)res={neu:true,path:p};else if(!r.ok)throw{code:'graph',status:r.status};
+else{const item=await r.json();res={path:p,url:item.webUrl||'',items:(await listChildren(p))||[]}}}}
+catch(e){res={err:e&&e.code==='net'?'OneDrive ist gerade nicht erreichbar.':e&&e.code==='login'?'Bitte neu anmelden.':'Der Kundenordner konnte nicht gelesen werden.'}}
+akten[id]=res;const el=$('#akten');if(el&&curId===id&&tab==='verlauf')el.innerHTML=aktenHtml(o)}
+
+/* ---------- Aufwand ---------- */
 function tabAufwand(o){const a=o.aufwand,c=calc(o);
 const step=(f,vals)=>`<div class="steps">${vals.map(v=>`<button class="chip" data-act="set" data-f="${f}" data-v="${v}" aria-pressed="${String(a[f.split('.')[1]])===String(v)}">${v} Min.</button>`).join('')}</div>`;
-return`<h2>Arbeitszeit</h2><div class="times">
-<div class="tbox"><label for="t1">Ankunft beim Kunden</label><div class="row"><input id="t1" type="time" data-f="aufwand.ankunft" value="${esc(a.ankunft)}"><button class="btn" data-act="now" data-f="aufwand.ankunft">Jetzt</button></div></div>
-<div class="tbox"><label for="t2">Fertig (Rapport)</label><div class="row"><input id="t2" type="time" data-f="aufwand.ende" value="${esc(a.ende)}"><button class="btn" data-act="now" data-f="aufwand.ende">Jetzt</button></div></div>
+const tin=(f,v,id)=>`<div class="row"><input id="${id}" type="time" data-f="${f}" value="${esc(v)}"><button class="btn" data-act="now" data-f="${f}">Jetzt</button></div>`;
+const all=ivs(o),last=all[all.length-1],run=!!(last.von&&!last.bis);
+const plan=o.zeitVon?`<p class="plan">Geplant: <b>${esc(o.zeitVon)}${o.zeitBis?'–'+esc(o.zeitBis):''}</b>${o.zeitBis?' · Dauer '+esc(durTxt(o.zeitVon,o.zeitBis))+' h':''}</p>`:'';
+const timer=!a.ankunft?`<button class="btn big" data-act="tStart">${IC.play} Arbeit starten</button>`
+:run?`<div class="run"><span>Arbeit läuft seit <b id="run">${runTxt(o)}</b> h</span><button class="btn big red" data-act="tStop">${IC.stop} Arbeit beenden</button></div>`
+:`<button class="btn big ghost" data-act="tStart">${IC.play} Nach Unterbruch weiterarbeiten</button>`;
+return`<h2>Arbeitszeit</h2>${plan}<div class="timer">${timer}</div>
+<div class="times"><div class="tbox"><label for="t1">Ankunft beim Kunden</label>${tin('aufwand.ankunft',a.ankunft,'t1')}</div>
+<div class="tbox"><label for="t2">${a.weitere.length?'Ende Zeit 1':'Fertig (Rapport)'}</label>${tin('aufwand.ende',a.ende,'t2')}</div></div>
+${a.weitere.length?`<p class="note">Zeit 1: <span class="zw" data-zw="0">${zwTxt(all[0])}</span></p>`:''}
+${a.weitere.map((w,i)=>`<div class="tbox ivl"><div class="ivh"><b>Zeit ${i+2}</b><span class="zw" data-zw="${i+1}">${zwTxt(w)}</span><span class="grow"></span><button class="del" data-act="delRow" data-f="aufwand.weitere" data-v="${i}" aria-label="Zeit ${i+2} löschen">${IC.x}</button></div>
+<div class="ivr"><div><span class="il">Start</span>${tin(`aufwand.weitere.${i}.von`,w.von,'tv'+i)}</div><div><span class="il">Ende</span>${tin(`aufwand.weitere.${i}.bis`,w.bis,'tb'+i)}</div></div></div>`).join('')}
+<button class="add" data-act="addZeit">+ Weitere Arbeitszeit (nach Unterbruch)</button>
+<h2>Pause und Fahrt</h2><div class="times t3">
 <div class="tbox"><label for="t3">Pause (Minuten)</label><input id="t3" inputmode="numeric" data-f="aufwand.pause" value="${esc(a.pause)}" placeholder="0">${step('aufwand.pause',[0,15,30])}</div>
-<div class="tbox"><label for="t4">Anfahrt (Minuten)</label><input id="t4" inputmode="numeric" data-f="aufwand.anfahrt" value="${esc(a.anfahrt)}" placeholder="0">${step('aufwand.anfahrt',[15,30,45,60])}</div></div>
+<div class="tbox"><label for="t4">Hinfahrt (Minuten)</label><input id="t4" inputmode="numeric" data-f="aufwand.anfahrt" value="${esc(a.anfahrt)}" placeholder="0">${step('aufwand.anfahrt',[15,30,45,60])}</div>
+<div class="tbox"><label for="t5">Rückfahrt (Minuten)</label><input id="t5" inputmode="numeric" data-f="aufwand.rueckfahrt" value="${esc(a.rueckfahrt)}" placeholder="0">${step('aufwand.rueckfahrt',[15,30,45,60])}</div></div>
 <div class="total" id="total">${totalHtml(c)}</div>
-<p class="note">Arbeitszeit = Fertig − Ankunft − Pause, auf Viertelstunden gerundet (z. B. 09:00–09:30 = 0,50 h).</p>
+<p class="note">Arbeitszeit = alle Zeiten zusammen minus Pause, auf Viertelstunden gerundet (z. B. 09:00–09:30 = 0,50 h). Fahrzeit = Hinfahrt + Rückfahrt; Rückfahrt leer lassen, wenn sie nicht verrechnet wird.</p>
 <div class="row" style="margin-top:18px"><button class="btn plain" data-act="tab" data-v="arbeiten">Weiter zu Arbeiten</button></div>`}
-const totalHtml=c=>`<div><span>Arbeitszeit</span><b>${hf(c.arbH)}</b></div><div><span>Anfahrt</span><b>${hf(c.anfH)}</b></div><div><span>Total</span><b>${hf(c.tot)}</b></div>`;
+const totalHtml=c=>`<div><span>Arbeitszeit</span><b>${hf(c.arbH)}</b></div><div><span>Fahrzeit</span><b>${hf(c.anfH)}</b></div><div><span>Total</span><b>${hf(c.tot)}</b></div>`;
+function updAufwand(o){const t=$('#total');if(t)t.innerHTML=totalHtml(calc(o));const all=ivs(o);document.querySelectorAll('[data-zw]').forEach(el=>{el.textContent=zwTxt(all[+el.dataset.zw])})}
+/* Material- und Dienstleistungszeilen: Nr./Code | Bezeichnung | Menge | Einheit */
+function linesHtml(o,k){const rows=o[k],isM=k==='material',c=isM?'nr':'code';
+return`<div class="lines">${rows.length?`<div class="lh"><span>${isM?'Art.-Nr.':'Code'}</span><span>Bezeichnung</span><span>Menge</span><span>Einheit</span><span></span></div>`:''}
+${rows.map((m,i)=>`<div class="li"><input data-f="${k}.${i}.${c}" value="${esc(m[c])}" aria-label="${isM?'Artikelnummer':'Code'}"><input data-f="${k}.${i}.bez" value="${esc(m.bez)}" aria-label="Bezeichnung"><input data-f="${k}.${i}.menge" inputmode="decimal" value="${esc(m.menge)}" aria-label="Menge"><input data-f="${k}.${i}.einheit" list="einhL" value="${esc(m.einheit)}" aria-label="Einheit"><button class="del" data-act="delRow" data-f="${k}" data-v="${i}" aria-label="Zeile löschen">${IC.x}</button></div>`).join('')}</div>`}
+const lineKey=m=>nrm(m.nr||m.code||'')+'|'+nrm(m.bez);
+function matCatalog(){const seen=new Set(),out=[];const add=(m,gr)=>{if(!m||!(m.bez||m.nr))return;const x={nr:String(m.nr||''),bez:String(m.bez||''),einheit:String(m.einheit||''),gr};const k=lineKey(x);if(seen.has(k))return;seen.add(k);out.push(x)};
+((L.katalog||{}).material||[]).forEach(m=>add(m,'Katalog'));
+Object.values(L.orders).flatMap(x=>x.material).slice().sort((a,b)=>String(a.bez).localeCompare(String(b.bez),'de')).forEach(m=>add(m,'Früher verwendet'));return out}
+function dienstCatalog(){const seen=new Set(),out=[];const add=(code,bez,einheit,gr)=>{const x={code:String(code||''),bez:String(bez||''),einheit:String(einheit||''),gr};if(!x.bez&&!x.code)return;const k=lineKey(x);if(seen.has(k))return;seen.add(k);out.push(x)};
+DIENST.forEach(b=>add('',b,'','Eigene Dienstleistungen'));
+((L.katalog||{}).dienst||[]).forEach(d=>d&&add(d.code,d.bez,d.einheit,'Katalog'));
+CODES.forEach(([c,b,e])=>add(c,b,e,'Codes der Hersteller'));
+Object.values(L.orders).flatMap(x=>x.dienst).forEach(d=>d&&add(d.code,d.bez,d.einheit,'Früher verwendet'));return out}
+let pickItems=[];
+function catModal(k){const o=cur(),isM=k==='material',all=isM?matCatalog():dienstCatalog();
+modal(`<h2>${isM?'Material':'Dienstleistung'} hinzufügen</h2><input id="cq" type="search" placeholder="${isM?'Art.-Nr. oder Bezeichnung':'Code oder Bezeichnung'} suchen…" autocomplete="off"><div class="pick" id="clist"></div>
+<div class="row"><span class="mut">Tippen fügt eine Zeile hinzu, nochmals tippen erhöht die Menge.</span><span class="grow"></span><button class="btn" data-act="close">Fertig</button></div>`,'wide');
+const draw=()=>{const q=$('#cq').value.trim(),ws=nrm(q).split(' ').filter(Boolean);
+pickItems=all.filter(m=>ws.every(w=>nrm((m.nr||m.code)+' '+m.bez).includes(w))).slice(0,120);
+const have=new Set(o[k].map(lineKey));let gr='';
+let h=`<button class="new" data-act="catNew" data-f="${k}">+ ${q?`Neue Zeile: <b>${esc(q)}</b>`:'Freie Zeile (von Hand ausfüllen)'}</button>`;
+pickItems.forEach((m,i)=>{if(!q&&m.gr!==gr){gr=m.gr;h+=`<h3>${esc(gr)}</h3>`}const c=m.nr||m.code,on=have.has(lineKey(m));
+h+=`<button class="${on?'hit':''}" data-act="catPick" data-f="${k}" data-i="${i}">${c?`<code>${esc(c)}</code>`:''}<span>${esc(m.bez)}</span><small>${on?'✓ im Rapport':esc(m.einheit)}</small></button>`});
+if(!pickItems.length)h+=`<p class="mut">${q?'Nichts gefunden – oben als neue Zeile übernehmen.':'Noch keine Einträge. Neues Material oben eingeben; es steht danach hier zur Auswahl.'}</p>`;
+$('#clist').innerHTML=h};
+pickDraw=draw;$('#cq').addEventListener('input',draw);draw()}
 function tabArbeiten(o){const g=o.glas;
-const mats=[...new Map(Object.values(L.orders).flatMap(x=>x.material).filter(m=>m.bez).map(m=>[m.bez,m])).values()];
 return`<h2>Lösung</h2><div class="opts">${LOES.map(x=>`<button class="opt" data-act="pick" data-f="loesung" data-v="${esc(x)}" aria-pressed="${o.loesung===x}">${SHAPE[x]}${esc(x)}</button>`).join('')}</div>
 <h2>Tätigkeiten <span class="mut" style="font:400 15px 'Source Sans 3',sans-serif">– steht im Rapport</span></h2><textarea data-f="taetigkeiten" placeholder="Was wurde gemacht?" style="min-height:140px">${esc(o.taetigkeiten)}</textarea>
 <h2>Glas &amp; Beschläge</h2><div class="form">
@@ -322,16 +411,13 @@ return`<h2>Lösung</h2><div class="opts">${LOES.map(x=>`<button class="opt" data
 <label>Masse<input data-f="glas.masse" value="${esc(g.masse)}" placeholder="z. B. 800 × 2000 mm"></label>
 <label>Silikon<input data-f="glas.silikon" list="silL" value="${esc(g.silikon)}"></label>
 <label class="full">Beschläge<input data-f="glas.beschlaege" value="${esc(g.beschlaege)}" placeholder="z. B. Pendeltürband, Stabilisator, Griff"></label></div>
-<h2>Material</h2><div class="lines"><div class="lh"><span>Art.-Nr.</span><span>Bezeichnung</span><span>Menge</span><span></span></div>
-${o.material.map((m,i)=>`<div class="li"><input data-f="material.${i}.nr" value="${esc(m.nr)}" aria-label="Artikelnummer"><input data-f="material.${i}.bez" list="matL" value="${esc(m.bez)}" aria-label="Bezeichnung"><input data-f="material.${i}.menge" inputmode="decimal" value="${esc(m.menge)}" aria-label="Menge"><button class="del" data-act="delRow" data-f="material" data-v="${i}" aria-label="Zeile löschen">${IC.x}</button></div>`).join('')}</div>
-<button class="add" data-act="addMat">+ Material hinzufügen</button>
-<h2>Dienstleistungen</h2><div class="opts">${DIENST.map(x=>`<button class="chip" data-act="addDienst" data-v="${esc(x)}">+ ${esc(x)}</button>`).join('')}</div>
-<div class="lines dl" style="margin-top:14px"><div class="lh"><span>Bezeichnung</span><span>Menge</span><span></span></div>
-${o.dienst.map((m,i)=>`<div class="li"><input data-f="dienst.${i}.bez" value="${esc(m.bez)}" aria-label="Bezeichnung"><input data-f="dienst.${i}.menge" inputmode="decimal" value="${esc(m.menge)}" aria-label="Menge"><button class="del" data-act="delRow" data-f="dienst" data-v="${i}" aria-label="Zeile löschen">${IC.x}</button></div>`).join('')}</div>
-<button class="add" data-act="addDienst" data-v="">+ Andere Dienstleistung</button>
+<h2>Material</h2>${linesHtml(o,'material')}
+<button class="add" data-act="catOpen" data-f="material">+ Material hinzufügen</button>
+<h2>Dienstleistungen</h2>${linesHtml(o,'dienst')}
+<button class="add" data-act="catOpen" data-f="dienst">+ Dienstleistung hinzufügen</button>
 <h2>Bezahlung</h2><div class="opts">${ZAHL.map(x=>`<button class="opt" data-act="pick" data-f="bezahlung" data-v="${x}" aria-pressed="${o.bezahlung===x}">${x}</button>`).join('')}</div>
 <div class="intern"><h2>Bemerkung – intern</h2><p class="note" style="margin:0 0 8px">Erscheint nicht im Rapport für den Kunden.</p><textarea data-f="bemerkung" placeholder="z. B. Wand nicht im Lot, Nachbestellung nötig…">${esc(o.bemerkung)}</textarea></div>
-<datalist id="matL">${mats.map(m=>`<option value="${esc(m.bez)}"></option>`).join('')}</datalist>
+<datalist id="einhL">${EINH.map(x=>`<option value="${x}"></option>`).join('')}</datalist>
 <datalist id="glasL">${GLAS.map(x=>`<option value="${x}"></option>`).join('')}</datalist>
 <datalist id="dickeL">${DICKE.map(x=>`<option value="${x}"></option>`).join('')}</datalist>
 <datalist id="silL">${SILIKON.map(x=>`<option value="${x}"></option>`).join('')}</datalist>
@@ -349,23 +435,27 @@ return`<div class="mut">Ablage in OneDrive</div><div class="folder"><code id="fo
 function tabRapport(o){const c=calc(o),done=o.status==='abgeschlossen',miss=missing(o);
 const sum=`<div class="sum">${kv('Kunde',esc(full(o))+(o.kunde.strasse?'<br>'+esc(o.kunde.strasse)+', '+esc(clean(o.kunde.plz+' '+o.kunde.ort)):''))}
 ${kv('Auftrag',esc(o.art)+(o.modell?' · '+esc(o.modell):''))}${kv('Lösung',esc(o.loesung))}
-${kv('Arbeitszeit',(o.aufwand.ankunft?esc(o.aufwand.ankunft)+'–'+esc(o.aufwand.ende)+' · ':'')+hf(c.arbH)+(c.anfH?' + Anfahrt '+hf(c.anfH):''))}
+${kv('Arbeitszeit',esc(ivs(o).filter(iv=>iv.von).map(iv=>iv.von+'–'+(iv.bis||'…')).join(', '))+(o.aufwand.ankunft?' · ':'')+hf(c.arbH))}${kv('Fahrzeit',c.anfH?hf(c.anfH):'')}
 ${kv('Tätigkeiten','<span class="txt">'+esc(o.taetigkeiten)+'</span>')}
 ${kv('Glas',esc([o.glas.art,o.glas.dicke,o.glas.masse].filter(Boolean).join(', ')))}${kv('Beschläge',esc(o.glas.beschlaege))}${kv('Silikon',esc(o.glas.silikon))}
-${kv('Material',o.material.filter(m=>m.bez||m.nr).map(m=>`${esc(m.menge||1)} × ${esc(m.bez)}${m.nr?' ('+esc(m.nr)+')':''}`).join('<br>'))}
-${kv('Dienstleistungen',o.dienst.filter(m=>m.bez).map(m=>`${esc(m.menge||1)} × ${esc(m.bez)}`).join('<br>'))}
-${kv('Bezahlung',esc(o.bezahlung))}${kv('Fotos',o.fotos.length?`${o.fotos.filter(f=>f.typ==='vorher').length} vorher, ${o.fotos.filter(f=>f.typ==='nachher').length} nachher`:'')}</div>`;
+${kv('Material',o.material.filter(m=>m.bez||m.nr).map(m=>`${esc(m.menge||1)} ${esc(m.einheit||'×')} ${esc(m.bez)}${m.nr?' ('+esc(m.nr)+')':''}`).join('<br>'))}
+${kv('Dienstleistungen',o.dienst.filter(m=>m.bez||m.code).map(m=>`${esc(m.menge||1)} ${esc(m.einheit||'×')} ${esc(m.bez||m.code)}${m.code&&m.bez?' ('+esc(m.code)+')':''}`).join('<br>'))}
+${kv('Bezahlung',esc(o.bezahlung))}${kv('Techniker',esc(L.firma.techniker))}${kv('Fotos',o.fotos.length?`${o.fotos.filter(f=>f.typ==='vorher').length} vorher, ${o.fotos.filter(f=>f.typ==='nachher').length} nachher`:'')}
+${done?kv('Weiteres Vorgehen',esc(o.folge.join(', '))):''}${done&&o.unterschrift&&o.unterschrift.bemerkung?kv('Bemerkung Kunde','<span class="txt">'+esc(o.unterschrift.bemerkung)+'</span>'):''}</div>`;
 if(done){const ab=o.abgeschlossen||{};const zt=ab.zeit?new Date(ab.zeit):null;const wait=outSum[o.id]||[];const a=o.ablage;
 const st=!a?'<p class="mut">Noch nicht abgelegt.</p>':wait.length?`<div class="upl">${wait.map(x=>`<div><i></i>${esc(x)}</div>`).join('')}</div><p class="note">${auth!=='ok'?'Wartet auf die Microsoft-Anmeldung.':!online()?'Wartet auf Internet – wird automatisch hochgeladen.':'Wird hochgeladen…'}</p>`
 :`<div class="upl"><div class="ok"><i></i>${a.n} ${a.n===1?'Datei':'Dateien'} in OneDrive abgelegt${a.fertig?', '+dShort(iso(new Date(a.fertig))):''}</div></div>`;
 return`<div class="donebox"><h2>✓ Rapport abgeschlossen</h2><p style="margin:0 0 8px">${zt?`Am ${dShort(iso(zt))} um ${pad(zt.getHours())}:${pad(zt.getMinutes())}, `:''}${ab.mitUnterschrift?'mit Unterschrift':'ohne Unterschrift'}.</p>
 ${folderBox(o)}<div class="mut">Dateiname</div><p style="margin:2px 0 10px;font-weight:600">${esc(pdfName(o))}</p>${st}
-<div class="row" style="margin-top:10px"><button class="btn big" data-act="reablage">${IC.cloud} ${a?'Erneut in OneDrive ablegen':'In OneDrive ablegen'}</button><button class="btn big ghost" data-act="sharePdf">${IC.doc} PDF teilen / ansehen</button></div></div>
+<div class="row" style="margin-top:10px"><button class="btn big" data-act="reablage">${IC.cloud} ${a?'Erneut in OneDrive ablegen':'In OneDrive ablegen'}</button><button class="btn big ghost" data-act="sharePdf">${IC.doc} PDF teilen / ansehen</button></div>
+${mailTo(o)?`<div class="row" style="margin-top:10px"><button class="btn big plain" data-act="sendPdf">${IC.mail} PDF an Kunde senden</button></div><p class="note">An ${esc(mailTo(o))}. Die Adresse wird kopiert: im Teilen-Menü „Mail“ wählen und ins Feld „An“ einfügen.</p>`:''}</div>
 ${o.unterschrift?`<h2>Unterschrift</h2><img class="sigimg" src="${esc(o.unterschrift.png)}" alt="Unterschrift"><p class="mut">${esc(o.unterschrift.name)}</p>`:''}
 <h2>Zusammenfassung</h2>${sum}
 <div class="row" style="margin-top:22px"><button class="btn ghost" data-act="reopen">Rapport wieder öffnen</button></div>`}
 return`<h2>Zusammenfassung</h2>${sum}
 ${miss.length?`<div class="warn"><b>Noch nicht ausgefüllt:</b><ul>${miss.map(x=>`<li>${x}</li>`).join('')}</ul></div>`:''}
+<h2>Weiteres Vorgehen</h2><div class="opts">${FOLGE.map(x=>`<button class="chip" data-act="folge" data-v="${esc(x)}" aria-pressed="${o.folge.includes(x)}">${esc(x)}</button>`).join('')}</div>
+<p class="note">Für die Nachbearbeitung im Büro; steht auch im Rapport. Offene Punkte erscheinen in der Einsatzliste.</p>
 <h2>Abschliessen</h2>${folderBox(o)}<div class="row"><button class="btn big red" data-act="sign">${IC.pen} Mit Unterschrift abschliessen</button><button class="btn big ghost" data-act="noSign">Ohne Unterschrift abschliessen</button></div>
 <p class="note">Danach wird das PDF erstellt und zusammen mit den Fotos im Kundenordner abgelegt.</p>`}
 let folderLookup=null;
@@ -373,9 +463,10 @@ async function autoFolder(o){if(o.ordner||auth!=='ok'||!online()||folderLookup==
 try{const s=await suggestFolder(o);const el=$('#fold');if(curId!==o.id)return;
 if(s.many){if(el)el.textContent='Mehrere passende Ordner – bitte wählen'}else if(s.path){o.ordner=s.path;o.ordnerNeu=!!s.neu;save(o);if(el)el.textContent=s.path.split('/').slice(-2).join(' / ')+(s.neu?' (neu)':'')}}catch(e){const el=$('#fold');if(el)el.textContent=L.cfg.kundenPfad+' / '+folderName(o)}
 folderLookup=null}
+const mailTo=o=>(o.unterschrift&&o.unterschrift.email)||o.kunde.email||'';
 function renderOrder(){const o=cur();if(!o){view='list';return render()}
-const closed=o.status==='abgeschlossen'&&tab!=='rapport';
-const body={einsatz:tabEinsatz,aufwand:tabAufwand,arbeiten:tabArbeiten,fotos:tabFotos,rapport:tabRapport}[tab](o);
+const closed=o.status==='abgeschlossen'&&tab!=='rapport'&&tab!=='verlauf';
+const body={einsatz:tabEinsatz,verlauf:tabVerlauf,aufwand:tabAufwand,arbeiten:tabArbeiten,fotos:tabFotos,rapport:tabRapport}[tab](o);
 $('#main').innerHTML=(closed?`<div class="warn">Dieser Rapport ist abgeschlossen. Für Änderungen im Reiter „Rapport“ auf „Wieder öffnen“ tippen.</div>`:'')+`<fieldset ${closed?'disabled':''}>${body}</fieldset>`;
 fillImgs();if(tab==='rapport')autoFolder(o)}
 function render(){renderHeader();view==='list'?renderList():renderOrder();L.ui.view=view;L.ui.cur=curId;L.ui.tab=tab;persist()}
@@ -402,10 +493,11 @@ function getPath(o,p){return p.split('.').reduce((t,k)=>t==null?t:t[k],o)}
 $('#main').addEventListener('input',e=>{const el=e.target;
 if(el.id==='q'){L.ui.q=el.value;persist();const pos=el.selectionStart;renderList();const q=$('#q');q.focus();try{q.setSelectionRange(pos,pos)}catch(_){}return}
 const f=el.dataset.f;if(!f||!cur())return;const o=cur();setPath(o,f,el.value);if(f.startsWith('kunde.')&&o.ordnerNeu){o.ordner='';o.ordnerNeu=false}save(o);
-if(f.startsWith('aufwand.')){const t=$('#total');if(t)t.innerHTML=totalHtml(calc(o))}
+if(f.startsWith('kunde.'))delete akten[o.id];
+if(f.startsWith('aufwand.'))updAufwand(o);
 if(f==='nr'||f==='kunde.name'||f==='kunde.vorname')renderHeader()});
 $('#main').addEventListener('change',e=>{const el=e.target;const f=el.dataset.f;if(!f||!cur())return;const o=cur();
-const m=/^material\.(\d+)\.nr$/.exec(f);if(m&&el.value){const known=Object.values(L.orders).flatMap(x=>x.material).find(x=>x.nr===el.value&&x.bez);const row=o.material[+m[1]];if(known&&row&&!row.bez){row.bez=known.bez;save(o);render()}}});
+const m=/^material\.(\d+)\.nr$/.exec(f);if(m&&el.value){const known=matCatalog().find(x=>nrm(x.nr)===nrm(el.value)&&x.bez);const row=o.material[+m[1]];if(known&&row&&!row.bez){row.bez=known.bez;if(!row.einheit)row.einheit=known.einheit;save(o);render()}}});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;const a=b.dataset.act,v=b.dataset.v,o=cur();
 switch(a){
 case'open':curId=b.dataset.id;view='order';tab=L.orders[curId].status==='abgeschlossen'?'rapport':'einsatz';edit=false;render();scrollTo(0,0);break;
@@ -428,10 +520,20 @@ delete L.orders[o.id];delete L.dirty[o.id];if(L.meta[o.id])L.gone[o.id]=1;persis
 case'now':setPath(o,b.dataset.f,nowHM());save(o);render();break;
 case'set':setPath(o,b.dataset.f,v);save(o);render();break;
 case'pick':setPath(o,b.dataset.f,getPath(o,b.dataset.f)===v?'':v);save(o);render();break;
-case'addMat':o.material.push({nr:'',bez:'',menge:'1'});save(o);render();{const r=document.querySelectorAll('[data-f$=".nr"]');r.length&&r[r.length-1].focus()}break;
-case'addDienst':{if(v){const x=o.dienst.find(d=>d.bez===v);if(x)x.menge=String(num(x.menge)+1);else o.dienst.push({bez:v,menge:'1'})}else o.dienst.push({bez:'',menge:'1'});save(o);render();
-if(!v){const r=document.querySelectorAll('[data-f^="dienst."][data-f$=".bez"]');r.length&&r[r.length-1].focus()}else toast(v+' hinzugefügt');break}
-case'delRow':o[b.dataset.f].splice(+v,1);save(o);render();break;
+case'catOpen':catModal(b.dataset.f);break;
+case'catPick':{const m=pickItems[+b.dataset.i],k=b.dataset.f;if(!m)break;const ex=o[k].find(r=>lineKey(r)===lineKey(m));
+if(ex)ex.menge=String(num(ex.menge||1)+1);else o[k].push(k==='material'?{nr:m.nr,bez:m.bez,menge:'1',einheit:m.einheit}:{code:m.code,bez:m.bez,menge:'1',einheit:m.einheit});
+save(o);render();pickDraw&&pickDraw();toast((ex?'Menge erhöht: ':'Hinzugefügt: ')+(m.bez||m.nr||m.code));break}
+case'catNew':{const k=b.dataset.f,t=(($('#cq')||{}).value||'').trim(),isNr=k==='material'&&/\d/.test(t)&&!/\s/.test(t);
+const row=k==='material'?{nr:isNr?t:'',bez:isNr?'':t,menge:'1',einheit:''}:{code:'',bez:t,menge:'1',einheit:''};o[k].push(row);save(o);close();render();
+const i=o[k].length-1;setTimeout(()=>{const x=document.querySelector(`[data-f="${k}.${i}.${row.bez?'menge':'bez'}"]`);if(x){x.focus();x.scrollIntoView({block:'center'})}},60);break}
+case'delRow':getPath(o,b.dataset.f).splice(+v,1);save(o);render();break;
+case'tStart':{const a2=o.aufwand;if(!a2.ankunft)a2.ankunft=nowHM();else a2.weitere.push({von:nowHM(),bis:''});save(o);render();break}
+case'tStop':{const a2=o.aufwand,w=a2.weitere;if(w.length)w[w.length-1].bis=nowHM();else a2.ende=nowHM();save(o);render();break}
+case'addZeit':o.aufwand.weitere.push({von:'',bis:''});save(o);render();break;
+case'folge':{const i=o.folge.indexOf(v);if(i<0)o.folge.push(v);else o.folge.splice(i,1);save(o);render();break}
+case'aktenReload':delete akten[o.id];render();break;
+case'sendPdf':{const m=mailTo(o);try{navigator.clipboard&&navigator.clipboard.writeText(m).catch(()=>{})}catch(_){}toast('E-Mail-Adresse kopiert: '+m);sharePdf(o);break}
 case'fotoTyp':L.ui.fotoTyp=v;render();break;
 case'fotoSet':o.fotos[+b.dataset.i].typ=v;save(o);render();break;
 case'delFoto':ask('Foto löschen?','Das Foto wird aus diesem Einsatz entfernt.','Löschen',()=>{const f=o.fotos.splice(+v,1)[0];idb.del(f.id);save(o);render()});break;
@@ -440,17 +542,18 @@ case'gal':$('#galIn').click();break;
 case'sign':{const m=missing(o);if(m.length)ask('Trotzdem abschliessen?','Noch nicht ausgefüllt: '+m.join(', ')+'.','Weiter zur Unterschrift',signModal);else signModal();break}
 case'noSign':ask('Ohne Unterschrift abschliessen?',(missing(o).length?'Noch nicht ausgefüllt: '+missing(o).join(', ')+'. ':'')+'Im PDF steht dann „Nicht unterschrieben“.','Abschliessen',()=>finish(null));break;
 case'sigClear':sigClear&&sigClear();break;
-case'sigSave':{const png=sigExport();const name=$('#sigName').value.trim();close();finish({png,name,zeit:new Date().toISOString()});break}
+case'sigSave':{const png=sigExport();const name=$('#sigName').value.trim(),email=$('#sigMail').value.trim(),bemerkung=$('#sigBem').value.trim();close();
+if(email&&!o.kunde.email)o.kunde.email=email;finish({png,name,email,bemerkung,zeit:new Date().toISOString()});break}
 case'reopen':ask('Rapport wieder öffnen?','Der Einsatz wird wieder bearbeitbar.'+(o.unterschrift?' Die Unterschrift wird entfernt und muss neu eingeholt werden.':'')+' Bereits abgelegte Dateien in OneDrive bleiben, bis Sie erneut abschliessen.','Wieder öffnen',()=>{o.status='offen';o.unterschrift=null;o.abgeschlossen=null;save(o);render()});break;
 case'reablage':{const blob=await pdfBlob(o);if(blob)await ablegen(o,blob);break}
 case'sharePdf':sharePdf(o);break;
 case'shareNow':close();shareNow(false);break;
 case'pickFolder':pickFolder(o);break;
 case'pickSub':{const p=v;try{const ch=await listChildren(p);pickOpen[p]=(ch||[]).filter(x=>x.folder).map(x=>x.name)}catch(_){pickOpen[p]=[]}pickDraw&&pickDraw();break}
-case'pickSet':{o.ordner=v;o.ordnerNeu=false;save(o);const d=pickDone;pickDone=null;close();render();d&&d();break}
+case'pickSet':{o.ordner=v;o.ordnerNeu=false;delete akten[o.id];save(o);const d=pickDone;pickDone=null;close();render();d&&d();break}
 case'pickCancel':{const d=pickDone;pickDone=null;close();d&&d();break}
 case'settings':settings();break;
-case'saveSettings':{for(const k of['name','adresse','tel','email','web'])L.firma[k]=$('#fi-'+k).value.trim();L.firmaDirty=true;
+case'saveSettings':{for(const k of['name','adresse','tel','email','web','techniker'])L.firma[k]=$('#fi-'+k).value.trim();L.firmaDirty=true;
 const kp=$('#fi-kpfad').value.trim().replace(/^\/+|\/+$/g,'');if(kp&&kp!==L.cfg.kundenPfad){L.cfg.kundenPfad=kp;L.kunden=null}
 persist();close();toast('Gespeichert');syncAll();break}
 case'close':close();break;
@@ -471,11 +574,12 @@ const acc=auth==='aus'?'<p>Die Verbindung zu Microsoft ist noch nicht eingericht
 modal(`<h2>Microsoft / OneDrive</h2>${acc}
 <label style="margin-top:12px">Ordner mit allen Kundenordnern<input id="fi-kpfad" value="${esc(L.cfg.kundenPfad)}"></label>
 <p class="note">Aufträge liegen in „${esc(ordersDir())}“.</p>
-<h2>Firma für den Rapport-Kopf</h2><div class="form">${f('adresse','Adresse','Strasse, PLZ Ort')}${f('tel','Telefon','')}${f('email','E-Mail','')}${f('web','Webseite','')}<div class="full">${f('name','Firmenname (Fusszeile)','A. Corso Glas-Duschen')}</div></div>
+<h2>Firma für den Rapport-Kopf</h2><div class="form">${f('adresse','Adresse','Strasse, PLZ Ort')}${f('tel','Telefon','')}${f('email','E-Mail','')}${f('web','Webseite','')}${f('name','Firmenname (Fusszeile)','A. Corso Glas-Duschen')}${f('techniker','Techniker (Name im Rapport)','')}</div>
 <div class="row" style="margin-top:16px"><span class="grow"></span><button class="btn ghost" data-act="close">Abbrechen</button><button class="btn" data-act="saveSettings">Speichern</button></div>`,'wide')}
 function signModal(){const o=cur();
-modal(`<h2>Unterschrift Kunde</h2><p class="mut">Mit dem Finger oder Stift im weissen Feld unterschreiben.</p><canvas id="sig"></canvas>
-<label>Name des Unterzeichners<input id="sigName" value="${esc(full(o))}"></label>
+modal(`<h2>Unterschrift Kunde</h2><label>Bemerkung Kunde (optional)<textarea id="sigBem" style="min-height:64px"></textarea></label>
+<p class="mut" style="margin:12px 0 0">Mit dem Finger oder Stift im weissen Feld unterschreiben.</p><canvas id="sig"></canvas>
+<div class="form"><label>Vorname und Name<input id="sigName" value="${esc(full(o))}"></label><label>E-Mail für die Rapport-Kopie<input id="sigMail" type="email" value="${esc(o.kunde.email)}" autocomplete="off"></label></div>
 <div class="row" style="margin-top:14px"><button class="btn ghost" data-act="sigClear">Löschen</button><span class="grow"></span><button class="btn ghost" data-act="close">Abbrechen</button><button class="btn red" data-act="sigSave" id="sigSave" disabled>Speichern und abschliessen</button></div>`,'wide');
 const c=$('#sig'),r=c.getBoundingClientRect(),k=window.devicePixelRatio||1;c.width=Math.round(r.width*k);c.height=Math.round(r.height*k);
 const g=c.getContext('2d');g.scale(k,k);g.lineCap='round';g.lineJoin='round';g.strokeStyle='#101828';g.fillStyle='#101828';g.lineWidth=2.6;
@@ -490,7 +594,7 @@ sigExport=()=>{const o2=document.createElement('canvas');o2.width=Math.round(r.w
 
 /* ---------- Abschliessen und PDF ---------- */
 async function finish(sig){const o=cur();o.unterschrift=sig;o.status='abgeschlossen';o.abgeschlossen={zeit:new Date().toISOString(),mitUnterschrift:!!sig};
-if(!o.aufwand.ende)o.aufwand.ende=nowHM();
+{const a=o.aufwand,w=a.weitere;if(w.length){const l=w[w.length-1];if(l.von&&!l.bis)l.bis=nowHM()}else if(!a.ende)a.ende=nowHM()}
 save(o,true);tab='rapport';render();scrollTo(0,0);const blob=await pdfBlob(o);if(blob)await ablegen(o,blob)}
 async function pdfBlob(o){if(!window.jspdf){toast('PDF-Modul fehlt – App einmal mit Internet öffnen');return null}
 try{toast('PDF wird erstellt…');return(await makePdf(o)).output('blob')}catch(e){console.error(e);toast('PDF-Fehler: '+(e&&e.message||e));return null}}
@@ -515,8 +619,11 @@ const need=h=>{if(y+h>BOT){d.addPage();y=16}};
 const sec=t=>{need(16);y+=3;font(11.5,'bold',WINE);d.text(t,M,y);y+=2;d.setDrawColor(...RED);d.setLineWidth(.4);d.line(M,y,W-M,y);y+=5};
 const para=t=>{font(10);for(const ln of d.splitTextToSize(String(t||'–'),CW)){need(5);d.text(ln,M,y);y+=4.7}};
 const kvCol=(x,w,rows,y0)=>{let yy=y0;for(const[k,v]of rows){if(!v)continue;font(10);const ls=d.splitTextToSize(String(v),w-32);font(8.5,'normal',GREY);d.text(k,x,yy);font(10);d.text(ls,x+32,yy);yy+=ls.length*4.5+1.6}return yy};
-const table=(head,rows,ws)=>{need(14);d.setFillColor(...ROSE);d.rect(M,y-4.2,CW,6.6,'F');font(9,'bold',WINE);let x=M+2;head.forEach((h,i)=>{d.text(h,i===head.length-1?M+CW-2:x,y,i===head.length-1?{align:'right'}:undefined);x+=ws[i]});y+=6.5;
-for(const r of rows){font(10);const ls=d.splitTextToSize(String(r[1]||''),ws[1]-3);need(ls.length*4.5+2.5);x=M+2;r.forEach((v,i)=>{if(i===1)d.text(ls,x,y);else d.text(String(v||''),i===r.length-1?M+CW-2:x,y,i===r.length-1?{align:'right'}:undefined);x+=ws[i]});y+=ls.length*4.5+1.2;d.setDrawColor(220,232,238);d.setLineWidth(.2);d.line(M,y-2.6,W-M,y-2.6);y+=1.3}};
+/* Tabelle mit drei Spalten: Nr./Code | Bezeichnung | Menge */
+const table=(head,rows,ws)=>{need(14);d.setFillColor(...ROSE);d.rect(M,y-4.2,CW,6.6,'F');font(9,'bold',WINE);d.text(head[0],M+2,y);d.text(head[1],M+2+ws[0],y);d.text(head[2],M+CW-2,y,{align:'right'});y+=6.5;
+for(const r of rows){font(9);const l0=d.splitTextToSize(String(r[0]||''),ws[0]-3);font(10);const l1=d.splitTextToSize(String(r[1]||''),ws[1]-3);const nl=Math.max(l0.length,l1.length);need(nl*4.5+2.5);
+font(9);d.text(l0,M+2,y);font(10);d.text(l1,M+2+ws[0],y);d.text(String(r[2]||''),M+CW-2,y,{align:'right'});
+y+=nl*4.5+1.2;d.setDrawColor(220,232,238);d.setLineWidth(.2);d.line(M,y-2.6,W-M,y-2.6);y+=1.3}};
 /* Kopf */
 const lg=await logoPng();const LW=50,LH=lg?LW/lg.r:0;if(lg)d.addImage(lg.u,'PNG',M-2,y-4,LW,LH,'logo','FAST');
 const ax=lg?M+LW+4:M;font(8.5,'normal',GREY);const fl=[F.adresse,[F.tel,F.email].filter(Boolean).join('  ·  '),F.web].filter(Boolean);
@@ -527,21 +634,25 @@ font(9.5);d.text(`${o.art||''}  ·  ${dShort(o.datum)}`,W-M,y+10.5,{align:'right
 y+=Math.max(21,LH);d.setDrawColor(...RED);d.setLineWidth(.8);d.line(M,y,W-M,y);y+=8;
 /* Kunde + Auftrag */
 const k=o.kunde,half=(CW-8)/2;font(11.5,'bold',WINE);d.text('Kunde / Objekt',M,y);d.text('Auftrag',M+half+8,y);y+=6.5;
-const y1=kvCol(M,half,[['Name',full(o)],['Adresse',[k.strasse,clean(k.plz+' '+k.ort)].filter(Boolean).join('\n')],['Telefon',k.tel],['E-Mail',k.email],['Kontakt',o.kontakt]],y);
-const y2=kvCol(M+half+8,half,[['Auftragsart',o.art],['Datum',dLong(o.datum)],['Auftrags-Nr.',o.auftragsnr],['Hersteller',o.hersteller],['Modell',o.modell],['Lösung',o.loesung],['Bezahlung',o.bezahlung]],y);
+const y1=kvCol(M,half,[['Name',full(o)],['Adresse',[k.strasse,clean(k.plz+' '+k.ort)].filter(Boolean).join('\n')],['Telefon',k.tel],['E-Mail',k.email],['Kontakt',[o.kontakt,o.kontaktTel].filter(Boolean).join(', ')],['Standort',o.standort]],y);
+const y2=kvCol(M+half+8,half,[['Auftragsart',o.art],['Datum',dLong(o.datum)],['Auftrags-Nr.',o.auftragsnr],['Meldungs-Nr.',o.meldungsnr],['AB-Nr.',o.abnr],['Hersteller',o.hersteller],['Modell',o.modell],['Lösung',o.loesung],['Bezahlung',o.bezahlung],['Techniker',F.techniker]],y);
 y=Math.max(y1,y2)+1;
 if(o.beschreibung){sec('Auftrag');para(o.beschreibung)}
 sec('Arbeitszeit');need(16);
-const cols=[['Ankunft',o.aufwand.ankunft||'–'],['Fertig',o.aufwand.ende||'–'],['Pause',num(o.aufwand.pause)?num(o.aufwand.pause)+' Min.':'–'],['Arbeitszeit',hf(c.arbH)],['Anfahrt',hf(c.anfH)],['Total',hf(c.tot)]];
+const zs=ivs(o).filter(iv=>iv.von||iv.bis),z0=zs[0]||{},zN=zs[zs.length-1]||{};
+const cols=[['Ankunft',z0.von||'–'],['Fertig',zN.bis||'–'],['Pause',num(o.aufwand.pause)?num(o.aufwand.pause)+' Min.':'–'],['Arbeitszeit',hf(c.arbH)],[num(o.aufwand.rueckfahrt)?'Hin + Rückfahrt':'Anfahrt',hf(c.anfH)],['Total',hf(c.tot)]];
 const cw=CW/cols.length;cols.forEach(([l,v],i)=>{font(8.5,'normal',GREY);d.text(l,M+i*cw,y);font(i===5?12:11,i===5?'bold':'normal',i===5?WINE:INK);d.text(String(v),M+i*cw,y+5.5)});y+=11;
+if(zs.length>1){font(9,'normal',GREY);d.text('Arbeitszeiten: '+zs.map(iv=>`${iv.von||'?'}–${iv.bis||'?'}`).join(',  '),M,y);y+=5.5}
 sec('Ausgeführte Arbeiten');para(o.taetigkeiten);
 const g=o.glas;if(g.art||g.dicke||g.masse||g.beschlaege||g.silikon){sec('Glas & Beschläge');need(12);
 const g1=kvCol(M,half,[['Glasart',g.art],['Dicke',g.dicke],['Masse',g.masse]],y),g2=kvCol(M+half+8,half,[['Beschläge',g.beschlaege],['Silikon',g.silikon]],y);y=Math.max(g1,g2)}
-const mat=o.material.filter(m=>m.bez||m.nr),dn=o.dienst.filter(m=>m.bez);
+const mat=o.material.filter(m=>m.bez||m.nr),dn=o.dienst.filter(m=>m.bez||m.code);const mg=m=>(m.menge||'1')+(m.einheit?' '+m.einheit:'');
 if(mat.length||dn.length){sec(mat.length&&dn.length?'Material & Dienstleistungen':mat.length?'Material':'Dienstleistungen');
-table(['Art.-Nr.','Bezeichnung','Menge'],[...mat.map(m=>[m.nr,m.bez,m.menge||'1']),...dn.map(m=>['',m.bez,m.menge||'1'])],[32,CW-58,26])}
+table([dn.some(m=>m.code)?'Nr. / Code':'Art.-Nr.','Bezeichnung','Menge'],[...mat.map(m=>[m.nr,m.bez,mg(m)]),...dn.map(m=>[m.code,m.bez||m.code,mg(m)])],[38,CW-64,26])}
+if(o.folge.length){sec('Weiteres Vorgehen');para(o.folge.join(', '))}
 /* Unterschrift */
 need(40);sec('Bestätigung Kunde');
+if(o.unterschrift&&o.unterschrift.bemerkung){font(8.5,'normal',GREY);d.text('Bemerkung Kunde',M,y);y+=4.5;para(o.unterschrift.bemerkung);y+=3;need(30)}
 if(o.unterschrift&&o.unterschrift.png){try{const si=await loadImg(o.unterschrift.png);const sh=Math.min(21,72*si.naturalHeight/si.naturalWidth);d.addImage(o.unterschrift.png,'PNG',M,y-2,sh*si.naturalWidth/si.naturalHeight,sh,'sig','FAST')}catch(e){}
 y+=20;d.setDrawColor(...GREY);d.setLineWidth(.3);d.line(M,y,M+80,y);y+=4.5;const z=new Date(o.unterschrift.zeit);
 font(9,'normal',GREY);d.text(`${o.unterschrift.name||full(o)}, ${dShort(iso(z))} ${pad(z.getHours())}:${pad(z.getMinutes())}`,M,y);y+=6}
@@ -563,6 +674,7 @@ return d}
 /* ---------- Start ---------- */
 if(L.ui.view==='order'&&L.orders[L.ui.cur]){view='order';curId=L.ui.cur;tab=L.ui.tab||'einsatz'}
 render();
+setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},15000);   // laufende Arbeitszeit
 (async()=>{await initAuth();await refreshOutSum();render();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 window.rapportDebug={L:()=>L,makePdf:id=>makePdf(L.orders[id]),inject:o=>{const n=norm(o,o.id);L.orders[n.id]=n;persist();render()},folderName:id=>folderName(L.orders[id]),match:(id,list)=>matchKunden(L.orders[id],list)};

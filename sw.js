@@ -1,5 +1,5 @@
 /* Offline-Speicher der App. Bei jeder neuen Version VERSION erhöhen. */
-const VERSION = 'rapport-ac-2';
+const VERSION = 'rapport-ac-3';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
