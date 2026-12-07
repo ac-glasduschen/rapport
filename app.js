@@ -449,15 +449,40 @@ return`<div class="donebox"><h2>✓ Rapport abgeschlossen</h2><p style="margin:0
 ${folderBox(o)}<div class="mut">Dateiname</div><p style="margin:2px 0 10px;font-weight:600">${esc(pdfName(o))}</p>${st}
 <div class="row" style="margin-top:10px"><button class="btn big" data-act="reablage">${IC.cloud} ${a?'Erneut in OneDrive ablegen':'In OneDrive ablegen'}</button><button class="btn big ghost" data-act="sharePdf">${IC.doc} PDF teilen / ansehen</button></div>
 ${mailTo(o)?`<div class="row" style="margin-top:10px"><button class="btn big plain" data-act="sendPdf">${IC.mail} PDF an Kunde senden</button></div><p class="note">An ${esc(mailTo(o))}. Die Adresse wird kopiert: im Teilen-Menü „Mail“ wählen und ins Feld „An“ einfügen.</p>`:''}</div>
-${o.unterschrift?`<h2>Unterschrift</h2><img class="sigimg" src="${esc(o.unterschrift.png)}" alt="Unterschrift"><p class="mut">${esc(o.unterschrift.name)}</p>`:''}
+${o.unterschrift&&o.unterschrift.png?`<h2>Unterschrift</h2><img class="sigimg" src="${esc(o.unterschrift.png)}" alt="Unterschrift"><p class="mut">${esc(o.unterschrift.name)}</p>`:''}
 <h2>Zusammenfassung</h2>${sum}
 <div class="row" style="margin-top:22px"><button class="btn ghost" data-act="reopen">Rapport wieder öffnen</button></div>`}
 return`<h2>Zusammenfassung</h2>${sum}
 ${miss.length?`<div class="warn"><b>Noch nicht ausgefüllt:</b><ul>${miss.map(x=>`<li>${x}</li>`).join('')}</ul></div>`:''}
 <h2>Weiteres Vorgehen</h2><div class="opts">${FOLGE.map(x=>`<button class="chip" data-act="folge" data-v="${esc(x)}" aria-pressed="${o.folge.includes(x)}">${esc(x)}</button>`).join('')}</div>
 <p class="note">Für die Nachbearbeitung im Büro; steht auch im Rapport. Offene Punkte erscheinen in der Einsatzliste.</p>
-<h2>Abschliessen</h2>${folderBox(o)}<div class="row"><button class="btn big red" data-act="sign">${IC.pen} Mit Unterschrift abschliessen</button><button class="btn big ghost" data-act="noSign">Ohne Unterschrift abschliessen</button></div>
-<p class="note">Danach wird das PDF erstellt und zusammen mit den Fotos im Kundenordner abgelegt.</p>`}
+${sigBox(o)}
+<h2>Abschliessen</h2>${folderBox(o)}<div class="row"><button class="btn big red" data-act="finish">${IC.pen} Abschliessen</button></div>
+<p class="note">Geht mit oder ohne Unterschrift. Danach wird das PDF erstellt und zusammen mit den Fotos im Kundenordner abgelegt.</p>`}
+/* ---------- Unterschrift direkt im Reiter Rapport (freiwillig) ---------- */
+const sigDraft={};   // Einsatz-ID -> {png,w,h,name,email,bemerkung}; bleibt beim Wechseln der Reiter erhalten
+const sd=o=>sigDraft[o.id]||(sigDraft[o.id]={});
+function sigBox(o){const s=sd(o);
+return`<h2>Unterschrift Kunde <span class="mut" style="font:400 15px 'Source Sans 3',sans-serif">– freiwillig</span></h2>
+<label>Bemerkung Kunde (optional)<textarea data-sig="bemerkung" style="min-height:64px">${esc(s.bemerkung||'')}</textarea></label>
+<p class="mut" style="margin:12px 0 0">Mit dem Finger oder Stift im weissen Feld unterschreiben. Leer lassen, wenn der Kunde nicht unterschreibt.</p>
+<canvas id="sig" aria-label="Unterschriftsfeld"></canvas>
+<div class="form"><label>Vorname und Name<input data-sig="name" value="${esc(s.name??full(o))}"></label><label>E-Mail für die Rapport-Kopie<input data-sig="email" type="email" autocomplete="off" value="${esc(s.email??o.kunde.email)}"></label></div>
+<div class="row" style="margin-top:10px"><button class="btn ghost" data-act="sigClear">Unterschrift löschen</button></div>`}
+function setupSig(o){const c=$('#sig');if(!c)return;const r=c.getBoundingClientRect();if(!r.width)return;const s=sd(o),k=window.devicePixelRatio||1;
+c.width=Math.round(r.width*k);c.height=Math.round(r.height*k);
+const g=c.getContext('2d');g.scale(k,k);g.lineCap='round';g.lineJoin='round';g.strokeStyle='#101828';g.fillStyle='#101828';g.lineWidth=2.6;
+if(s.png){const im=new Image();im.onload=()=>{const f=Math.min(r.width/s.w,r.height/s.h);g.drawImage(im,0,0,s.w*f,s.h*f)};im.src=s.png}
+let down=false,last=null;const pt=e=>{const bb=c.getBoundingClientRect();return{x:e.clientX-bb.left,y:e.clientY-bb.top}};
+const keep=()=>{const o2=document.createElement('canvas');o2.width=Math.round(r.width);o2.height=Math.round(r.height);o2.getContext('2d').drawImage(c,0,0,o2.width,o2.height);s.png=o2.toDataURL('image/png');s.w=o2.width;s.h=o2.height};
+c.onpointerdown=e=>{e.preventDefault();down=true;try{c.setPointerCapture(e.pointerId)}catch(_){}last=pt(e);g.beginPath();g.arc(last.x,last.y,1.3,0,7);g.fill()};
+c.onpointermove=e=>{if(!down)return;e.preventDefault();const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];for(const ev of(evs.length?evs:[e])){const p=pt(ev);
+g.lineWidth=e.pointerType==='pen'&&e.pressure?1.4+e.pressure*2.6:2.6;g.beginPath();g.moveTo(last.x,last.y);g.lineTo(p.x,p.y);g.stroke();last=p}};
+c.onpointerup=c.onpointercancel=()=>{if(down){down=false;keep()}}}
+function closeOrder(o){const s=sd(o);const name=String(s.name??full(o)).trim(),email=String(s.email??o.kunde.email).trim(),bemerkung=String(s.bemerkung||'').trim();
+if(email&&!o.kunde.email)o.kunde.email=email;delete sigDraft[o.id];
+finish({png:s.png||null,name,email,bemerkung,zeit:new Date().toISOString()})}
+let rzT;addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>{const o=cur();if(o&&view==='order'&&$('#sig'))setupSig(o)},200)});
 let folderLookup=null;
 async function autoFolder(o){if(o.ordner||auth!=='ok'||!online()||folderLookup===o.id)return;folderLookup=o.id;
 try{const s=await suggestFolder(o);const el=$('#fold');if(curId!==o.id)return;
@@ -468,7 +493,7 @@ function renderOrder(){const o=cur();if(!o){view='list';return render()}
 const closed=o.status==='abgeschlossen'&&tab!=='rapport'&&tab!=='verlauf';
 const body={einsatz:tabEinsatz,verlauf:tabVerlauf,aufwand:tabAufwand,arbeiten:tabArbeiten,fotos:tabFotos,rapport:tabRapport}[tab](o);
 $('#main').innerHTML=(closed?`<div class="warn">Dieser Rapport ist abgeschlossen. Für Änderungen im Reiter „Rapport“ auf „Wieder öffnen“ tippen.</div>`:'')+`<fieldset ${closed?'disabled':''}>${body}</fieldset>`;
-fillImgs();if(tab==='rapport')autoFolder(o)}
+fillImgs();if(tab==='rapport'){autoFolder(o);if(o.status!=='abgeschlossen')setupSig(o)}}
 function render(){renderHeader();view==='list'?renderList():renderOrder();L.ui.view=view;L.ui.cur=curId;L.ui.tab=tab;persist()}
 
 /* ---------- Ordnerwahl ---------- */
@@ -492,6 +517,7 @@ function setPath(o,p,v){const k=p.split('.');let t=o;for(let i=0;i<k.length-1;i+
 function getPath(o,p){return p.split('.').reduce((t,k)=>t==null?t:t[k],o)}
 $('#main').addEventListener('input',e=>{const el=e.target;
 if(el.id==='q'){L.ui.q=el.value;persist();const pos=el.selectionStart;renderList();const q=$('#q');q.focus();try{q.setSelectionRange(pos,pos)}catch(_){}return}
+if(el.dataset.sig&&cur()){sd(cur())[el.dataset.sig]=el.value;return}
 const f=el.dataset.f;if(!f||!cur())return;const o=cur();setPath(o,f,el.value);if(f.startsWith('kunde.')&&o.ordnerNeu){o.ordner='';o.ordnerNeu=false}save(o);
 if(f.startsWith('kunde.'))delete akten[o.id];
 if(f.startsWith('aufwand.'))updAufwand(o);
@@ -539,12 +565,9 @@ case'fotoSet':o.fotos[+b.dataset.i].typ=v;save(o);render();break;
 case'delFoto':ask('Foto löschen?','Das Foto wird aus diesem Einsatz entfernt.','Löschen',()=>{const f=o.fotos.splice(+v,1)[0];idb.del(f.id);save(o);render()});break;
 case'cam':$('#camIn').click();break;
 case'gal':$('#galIn').click();break;
-case'sign':{const m=missing(o);if(m.length)ask('Trotzdem abschliessen?','Noch nicht ausgefüllt: '+m.join(', ')+'.','Weiter zur Unterschrift',signModal);else signModal();break}
-case'noSign':ask('Ohne Unterschrift abschliessen?',(missing(o).length?'Noch nicht ausgefüllt: '+missing(o).join(', ')+'. ':'')+'Im PDF steht dann „Nicht unterschrieben“.','Abschliessen',()=>finish(null));break;
-case'sigClear':sigClear&&sigClear();break;
-case'sigSave':{const png=sigExport();const name=$('#sigName').value.trim(),email=$('#sigMail').value.trim(),bemerkung=$('#sigBem').value.trim();close();
-if(email&&!o.kunde.email)o.kunde.email=email;finish({png,name,email,bemerkung,zeit:new Date().toISOString()});break}
-case'reopen':ask('Rapport wieder öffnen?','Der Einsatz wird wieder bearbeitbar.'+(o.unterschrift?' Die Unterschrift wird entfernt und muss neu eingeholt werden.':'')+' Bereits abgelegte Dateien in OneDrive bleiben, bis Sie erneut abschliessen.','Wieder öffnen',()=>{o.status='offen';o.unterschrift=null;o.abgeschlossen=null;save(o);render()});break;
+case'finish':{const m=missing(o);if(m.length)ask('Trotzdem abschliessen?','Noch nicht ausgefüllt: '+m.join(', ')+'.','Abschliessen',()=>closeOrder(o));else closeOrder(o);break}
+case'sigClear':{const s=sd(o);delete s.png;const c=$('#sig');if(c)c.getContext('2d').clearRect(0,0,c.width,c.height);break}
+case'reopen':ask('Rapport wieder öffnen?','Der Einsatz wird wieder bearbeitbar.'+(o.unterschrift&&o.unterschrift.png?' Die Unterschrift wird entfernt und muss neu eingeholt werden.':'')+' Bereits abgelegte Dateien in OneDrive bleiben, bis Sie erneut abschliessen.','Wieder öffnen',()=>{const u=o.unterschrift;if(u)sigDraft[o.id]={name:u.name,email:u.email,bemerkung:u.bemerkung};o.status='offen';o.unterschrift=null;o.abgeschlossen=null;save(o);render()});break;
 case'reablage':{const blob=await pdfBlob(o);if(blob)await ablegen(o,blob);break}
 case'sharePdf':sharePdf(o);break;
 case'shareNow':close();shareNow(false);break;
@@ -562,9 +585,9 @@ case'ok':{const fn=okFn;okFn=null;close();fn&&fn();break}
 for(const id of['camIn','galIn'])$('#'+id).addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)addPhotos(fs)});
 
 /* ---------- Dialoge ---------- */
-let okFn=null,sigClear=null,sigExport=null;
+let okFn=null;
 function modal(html,cls){$('#dlg').className='dlg '+(cls||'');$('#dlg').innerHTML=html;$('#ov').classList.add('on')}
-function close(){$('#ov').classList.remove('on');$('#dlg').innerHTML='';sigClear=sigExport=null;pickDraw=null}
+function close(){$('#ov').classList.remove('on');$('#dlg').innerHTML='';pickDraw=null}
 function ask(t,txt,ok,fn){okFn=fn;modal(`<h2>${esc(t)}</h2><p>${txt}</p><div class="row"><span class="grow"></span><button class="btn ghost" data-act="close">Abbrechen</button><button class="btn" data-act="ok">${esc(ok)}</button></div>`)}
 let tt;function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('on'),2800)}
 function settings(){const F=L.firma;const f=(k,l,ph)=>`<label>${l}<input id="fi-${k}" value="${esc(F[k])}" placeholder="${ph}"></label>`;
@@ -576,24 +599,9 @@ modal(`<h2>Microsoft / OneDrive</h2>${acc}
 <p class="note">Aufträge liegen in „${esc(ordersDir())}“.</p>
 <h2>Firma für den Rapport-Kopf</h2><div class="form">${f('adresse','Adresse','Strasse, PLZ Ort')}${f('tel','Telefon','')}${f('email','E-Mail','')}${f('web','Webseite','')}${f('name','Firmenname (Fusszeile)','A. Corso Glas-Duschen')}${f('techniker','Techniker (Name im Rapport)','')}</div>
 <div class="row" style="margin-top:16px"><span class="grow"></span><button class="btn ghost" data-act="close">Abbrechen</button><button class="btn" data-act="saveSettings">Speichern</button></div>`,'wide')}
-function signModal(){const o=cur();
-modal(`<h2>Unterschrift Kunde</h2><label>Bemerkung Kunde (optional)<textarea id="sigBem" style="min-height:64px"></textarea></label>
-<p class="mut" style="margin:12px 0 0">Mit dem Finger oder Stift im weissen Feld unterschreiben.</p><canvas id="sig"></canvas>
-<div class="form"><label>Vorname und Name<input id="sigName" value="${esc(full(o))}"></label><label>E-Mail für die Rapport-Kopie<input id="sigMail" type="email" value="${esc(o.kunde.email)}" autocomplete="off"></label></div>
-<div class="row" style="margin-top:14px"><button class="btn ghost" data-act="sigClear">Löschen</button><span class="grow"></span><button class="btn ghost" data-act="close">Abbrechen</button><button class="btn red" data-act="sigSave" id="sigSave" disabled>Speichern und abschliessen</button></div>`,'wide');
-const c=$('#sig'),r=c.getBoundingClientRect(),k=window.devicePixelRatio||1;c.width=Math.round(r.width*k);c.height=Math.round(r.height*k);
-const g=c.getContext('2d');g.scale(k,k);g.lineCap='round';g.lineJoin='round';g.strokeStyle='#101828';g.fillStyle='#101828';g.lineWidth=2.6;
-let down=false,last=null;const pt=e=>{const bb=c.getBoundingClientRect();return{x:e.clientX-bb.left,y:e.clientY-bb.top}};
-const mark=()=>{$('#sigSave').disabled=false};
-c.onpointerdown=e=>{e.preventDefault();down=true;try{c.setPointerCapture(e.pointerId)}catch(_){}last=pt(e);g.beginPath();g.arc(last.x,last.y,1.3,0,7);g.fill();mark()};
-c.onpointermove=e=>{if(!down)return;e.preventDefault();const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];for(const ev of(evs.length?evs:[e])){const p=pt(ev);
-g.lineWidth=e.pointerType==='pen'&&e.pressure?1.4+e.pressure*2.6:2.6;g.beginPath();g.moveTo(last.x,last.y);g.lineTo(p.x,p.y);g.stroke();last=p}};
-c.onpointerup=c.onpointercancel=()=>{down=false};
-sigClear=()=>{g.clearRect(0,0,c.width,c.height);$('#sigSave').disabled=true};
-sigExport=()=>{const o2=document.createElement('canvas');o2.width=Math.round(r.width);o2.height=Math.round(r.height);o2.getContext('2d').drawImage(c,0,0,o2.width,o2.height);return o2.toDataURL('image/png')}}
 
 /* ---------- Abschliessen und PDF ---------- */
-async function finish(sig){const o=cur();o.unterschrift=sig;o.status='abgeschlossen';o.abgeschlossen={zeit:new Date().toISOString(),mitUnterschrift:!!sig};
+async function finish(sig){const o=cur();o.unterschrift=sig;o.status='abgeschlossen';o.abgeschlossen={zeit:new Date().toISOString(),mitUnterschrift:!!(sig&&sig.png)};
 {const a=o.aufwand,w=a.weitere;if(w.length){const l=w[w.length-1];if(l.von&&!l.bis)l.bis=nowHM()}else if(!a.ende)a.ende=nowHM()}
 save(o,true);tab='rapport';render();scrollTo(0,0);const blob=await pdfBlob(o);if(blob)await ablegen(o,blob)}
 async function pdfBlob(o){if(!window.jspdf){toast('PDF-Modul fehlt – App einmal mit Internet öffnen');return null}
