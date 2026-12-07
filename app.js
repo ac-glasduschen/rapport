@@ -62,7 +62,7 @@ const full=o=>clean(`${o.kunde.vorname} ${o.kunde.name}`);
 const nameVn=o=>clean(`${o.kunde.name} ${o.kunde.vorname}`)||'Ohne Namen';
 /* Kundenordner wie bisher in OneDrive: "Name Vorname, Strasse Nr, PLZ Ort" */
 const folderName=o=>{const k=o.kunde;return[clean(`${k.name} ${k.vorname}`),clean(k.strasse),clean(`${k.plz} ${k.ort}`)].filter(Boolean).join(', ').replace(/[. ]+$/,'')||'Ohne Namen'};
-const sfx=o=>o.art==='Abholung'?' Abholung':'';   // Abholung und Montage am gleichen Tag dürfen sich nicht überschreiben
+const sfx=o=>(o.art==='Abholung'?' Abholung':'')+(o.teil?' '+o.teil:'');   // Abholung, Montage und eigene Rapporte pro Dusche dürfen sich nicht überschreiben
 const pdfName=o=>`Rapport ${o.datum||iso(new Date())} ${nameVn(o)}${sfx(o)}.pdf`;
 const stable=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.keys(x).sort().reduce((a,k2)=>(a[k2]=x[k2],a),{}):x);
 const short=a=>(ARTEN.find(x=>x[0]===a)||[a,(a||'–').slice(0,4)])[1];
@@ -70,11 +70,17 @@ const nrm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')
 function blank(){return{id:'e'+Date.now().toString(36),nr:'',datum:iso(new Date()),zeitVon:'',zeitBis:'',art:'Service',status:'offen',
 kunde:{name:'',vorname:'',strasse:'',plz:'',ort:'',tel:'',email:''},kontakt:'',kontaktTel:'',standort:'',auftragsnr:'',meldungsnr:'',abnr:'',hersteller:'',modell:'',materialTyp:'',materialort:'',abholDatum:'',beschreibung:'',anweisungen:'',
 aufwand:{ankunft:'',ende:'',weitere:[],pause:'',anfahrt:'',rueckfahrt:''},material:[],dienst:[],loesung:'',bezahlung:'',glas:{art:'',dicke:'',masse:'',beschlaege:'',silikon:''},
-taetigkeiten:'',bemerkung:'',folge:[],fotos:[],unterschrift:null,abgeschlossen:null,ordner:'',ablage:null}}
+taetigkeiten:'',bemerkung:'',folge:[],fotos:[],unterschrift:null,abgeschlossen:null,ordner:'',ablage:null,
+dname:'',duschen:[],teil:'',teilVon:''}}
+/* Weitere Duschen im gleichen Rapport: Dusche 1 = Felder des Einsatzes, Dusche 2… = o.duschen[] */
+const duBlank=()=>({name:'',loesung:'',taetigkeiten:'',material:[],dienst:[]});
+const duList=o=>{const off=o.teil?(parseInt(String(o.teil).replace(/\D/g,''),10)||1)-1:0;   // eigener Rapport "Dusche 2" zählt ab 2
+return[{name:o.dname,loesung:o.loesung,taetigkeiten:o.taetigkeiten,material:o.material,dienst:o.dienst},...o.duschen].map((u,i)=>Object.assign({},u,{nr:i+1+off,label:'Dusche '+(i+1+off)+(u.name?' – '+u.name:'')}))};
 function norm(v,id){const b=blank(),o=Object.assign(blank(),v||{});o.id=id||o.id;
 for(const k of['kunde','aufwand','glas'])o[k]=Object.assign(blank()[k],(v&&v[k])||{});
 for(const k of['material','dienst','fotos','folge'])if(!Array.isArray(o[k]))o[k]=[];
 if(!Array.isArray(o.aufwand.weitere))o.aufwand.weitere=[];
+o.duschen=(Array.isArray(o.duschen)?o.duschen:[]).map(u=>{const x=Object.assign(duBlank(),u||{});for(const k of['material','dienst'])if(!Array.isArray(x[k]))x[k]=[];return x});
 for(const k in b)if(typeof b[k]==='string'&&o[k]==null)o[k]='';
 for(const k of Object.keys(o.kunde))o.kunde[k]=o.kunde[k]==null?'':String(o.kunde[k]);
 if(o.bezahlung==='Bar')o.bezahlung='Bar Franken';
@@ -281,7 +287,7 @@ function renderHeader(){
 const right=`<div class="sync" id="sync"><span></span><i></i></div>`;
 if(view==='list'){$('#hd').innerHTML=`<div class="wrap bar"><button class="ib" data-act="settings" aria-label="Einstellungen"><img class="logo" src="logo.png" alt="AC Corso Glas-Duschen"></button><h1>Einsätze</h1>${right}</div>`}
 else{const o=cur();const tabs=[['einsatz','Einsatz'],['verlauf','Verlauf'],['aufwand','Aufwand'],['arbeiten','Arbeiten'],['fotos',`Fotos (${o.fotos.length})`],['rapport','Rapport']];
-$('#hd').innerHTML=`<div class="wrap bar"><button class="ib" data-act="back" aria-label="Zurück">${IC.back}</button><h1>${esc(o.nr||'Neuer Einsatz')}<small>${esc(nameVn(o))}</small></h1>${right}</div>
+$('#hd').innerHTML=`<div class="wrap bar"><button class="ib" data-act="back" aria-label="Zurück">${IC.back}</button><h1>${esc(o.nr||'Neuer Einsatz')}<small>${esc(nameVn(o))}${o.teil?' · '+esc(o.teil):''}</small></h1>${right}</div>
 <div class="wrap tabs" role="tablist">${tabs.map(([k,t])=>`<button role="tab" data-act="tab" data-v="${k}" aria-selected="${tab===k}">${esc(t)}</button>`).join('')}</div>`}
 setSync()}
 function bannerHtml(){const wait=Object.values(outSum).reduce((a,b)=>a+b.length,0);let h='';
@@ -313,7 +319,7 @@ ${Object.keys(L.orders).some(id=>id.startsWith('demo-'))?'<p class="sample">Eins
 function card(o){const done=o.status==='abgeschlossen';const adr=[o.kunde.strasse,clean(`${o.kunde.plz} ${o.kunde.ort}`)].filter(Boolean).join(', ');
 const wait=(outSum[o.id]||[]).length,fl=o.folge.filter(x=>x!=='Erledigt');
 return`<button class="card ${done?'done':''}" data-act="open" data-id="${esc(o.id)}"><span class="kind">${esc(short(o.art))}</span>
-<span class="mid"><span class="meta">${esc(o.nr||'ohne Nr.')}${o.meldungsnr?' · M: '+esc(o.meldungsnr):o.auftragsnr?' · Auftr. '+esc(o.auftragsnr):''}${o.hersteller?' · '+esc(o.hersteller):''}</span><b>${esc(nameVn(o))}</b>
+<span class="mid"><span class="meta">${esc(o.nr||'ohne Nr.')}${o.teil?' · '+esc(o.teil):o.duschen.length?' · '+(o.duschen.length+1)+' Duschen':''}${o.meldungsnr?' · M: '+esc(o.meldungsnr):o.auftragsnr?' · Auftr. '+esc(o.auftragsnr):''}${o.hersteller?' · '+esc(o.hersteller):''}</span><b>${esc(nameVn(o))}</b>
 <span class="desc">${esc(o.beschreibung||o.modell||'')}</span><span class="ort">${esc(adr)}</span>${done?`<span class="ok">✓ abgeschlossen${o.abgeschlossen&&!o.abgeschlossen.mitUnterschrift?' (ohne Unterschrift)':''}${wait?' · Ablage ausstehend':o.ablage&&o.ablage.status==='fertig'?' · in OneDrive':''}${fl.length?`<span class="todo"> · Noch offen: ${esc(fl.join(', '))}</span>`:''}</span>`:''}<span class="dur">${durTxt(o.zeitVon,o.zeitBis)}</span></span>
 <span class="time"><span>${esc(o.zeitVon||'–:–')}</span><i></i><span>${esc(o.zeitBis||'')}</span></span></button>`}
 
@@ -403,43 +409,50 @@ ${a.weitere.map((w,i)=>`<div class="tbox ivl"><div class="ivh"><b>Zeit ${i+2}</b
 const totalHtml=c=>`<div><span>Arbeitszeit total</span><b>${hf(c.arbH)}</b></div>`;
 function updAufwand(o){const t=$('#total');if(t)t.innerHTML=totalHtml(calc(o));const all=ivs(o);document.querySelectorAll('[data-zw]').forEach(el=>{el.textContent=zwTxt(all[+el.dataset.zw])})}
 /* Material: Art.-Nr. | Bezeichnung | Menge | Einheit — Dienstleistungen: Bezeichnung | Menge (ohne Code, ohne Einheit) */
-function linesHtml(o,k){const rows=o[k],isM=k==='material';
+function linesHtml(o,k){const rows=getPath(o,k),isM=k.endsWith('material');
 const head=isM?'<span>Art.-Nr.</span><span>Bezeichnung</span><span>Menge</span><span>Einheit</span><span></span>':'<span>Bezeichnung</span><span>Menge</span><span></span>';
 const cells=(m,i)=>isM?`<input data-f="${k}.${i}.nr" value="${esc(m.nr)}" aria-label="Artikelnummer"><input data-f="${k}.${i}.bez" value="${esc(m.bez)}" aria-label="Bezeichnung"><input data-f="${k}.${i}.menge" inputmode="decimal" value="${esc(m.menge)}" aria-label="Menge"><input data-f="${k}.${i}.einheit" list="einhL" value="${esc(m.einheit)}" aria-label="Einheit">`
 :`<input data-f="${k}.${i}.bez" value="${esc(m.bez||m.code)}" aria-label="Dienstleistung"><input data-f="${k}.${i}.menge" inputmode="decimal" value="${esc(m.menge)}" aria-label="Menge">`;
 return`<div class="lines${isM?'':' d'}">${rows.length?`<div class="lh">${head}</div>`:''}
 ${rows.map((m,i)=>`<div class="li">${cells(m,i)}<button class="del" data-act="delRow" data-f="${k}" data-v="${i}" aria-label="Zeile löschen">${IC.x}</button></div>`).join('')}</div>`}
 const lineKey=m=>nrm(m.nr||m.code||'')+'|'+nrm(m.bez);
-const rowKey=(k,m)=>k==='material'?lineKey(m):nrm(m.bez||m.code);   // Dienstleistungen: nur nach Bezeichnung
+const rowKey=(k,m)=>k.endsWith('material')?lineKey(m):nrm(m.bez||m.code);
+const allRows=k=>Object.values(L.orders).flatMap(x=>[...(x[k]||[]),...(x.duschen||[]).flatMap(u=>u[k]||[])]);   // Dienstleistungen: nur nach Bezeichnung
 function matCatalog(){const seen=new Set(),out=[];const add=(m,gr)=>{if(!m||!(m.bez||m.nr))return;const x={nr:String(m.nr||''),bez:String(m.bez||''),einheit:String(m.einheit||''),gr};const k=lineKey(x);if(seen.has(k))return;seen.add(k);out.push(x)};
 ((L.katalog||{}).material||[]).forEach(m=>add(m,'Katalog'));
-Object.values(L.orders).flatMap(x=>x.material).slice().sort((a,b)=>String(a.bez).localeCompare(String(b.bez),'de')).forEach(m=>add(m,'Früher verwendet'));return out}
+allRows('material').slice().sort((a,b)=>String(a.bez).localeCompare(String(b.bez),'de')).forEach(m=>add(m,'Früher verwendet'));return out}
 function dienstCatalog(){const seen=new Set(),out=[];const add=(code,bez,einheit,gr)=>{const x={code:String(code||''),bez:String(bez||''),einheit:'',gr};if(!x.bez&&!x.code)return;const k=rowKey('dienst',x);if(seen.has(k))return;seen.add(k);out.push(x)};
 DIENST.forEach(b=>add('',b,'','Eigene Dienstleistungen'));
 ((L.katalog||{}).dienst||[]).forEach(d=>d&&add(d.code,d.bez,d.einheit,'Katalog'));
 CODES.forEach(([c,b,e])=>add(c,b,e,'Dienstleistungen der Hersteller'));
-Object.values(L.orders).flatMap(x=>x.dienst).forEach(d=>d&&add(d.code,d.bez,d.einheit,'Früher verwendet'));return out}
+allRows('dienst').forEach(d=>d&&add(d.code,d.bez,d.einheit,'Früher verwendet'));return out}
 let pickItems=[];
-function catModal(k){const o=cur(),isM=k==='material',all=isM?matCatalog():dienstCatalog();
+function catModal(k){const o=cur(),isM=k.endsWith('material'),all=isM?matCatalog():dienstCatalog();
 modal(`<h2>${isM?'Material':'Dienstleistung'} hinzufügen</h2><input id="cq" type="search" placeholder="${isM?'Art.-Nr. oder Bezeichnung suchen…':'Dienstleistung suchen…'}" autocomplete="off"><div class="pick" id="clist"></div>
 <div class="row"><span class="mut">Tippen fügt eine Zeile hinzu, nochmals tippen erhöht die Menge.</span><span class="grow"></span><button class="btn" data-act="close">Fertig</button></div>`,'wide');
 const draw=()=>{const q=$('#cq').value.trim(),ws=nrm(q).split(' ').filter(Boolean);
 pickItems=all.filter(m=>ws.every(w=>nrm((m.nr||m.code)+' '+m.bez).includes(w))).slice(0,120);
-const have=new Set(o[k].map(m=>rowKey(k,m)));let gr='';
+const have=new Set(getPath(o,k).map(m=>rowKey(k,m)));let gr='';
 let h=`<button class="new" data-act="catNew" data-f="${k}">+ ${q?`Neue Zeile: <b>${esc(q)}</b>`:'Freie Zeile (von Hand ausfüllen)'}</button>`;
 pickItems.forEach((m,i)=>{if(!q&&m.gr!==gr){gr=m.gr;h+=`<h3>${esc(gr)}</h3>`}const c=isM?m.nr:'',on=have.has(rowKey(k,m));
 h+=`<button class="${on?'hit':''}" data-act="catPick" data-f="${k}" data-i="${i}">${c?`<code>${esc(c)}</code>`:''}<span>${esc(m.bez||m.code)}</span><small>${on?'✓ im Rapport':isM?esc(m.einheit):''}</small></button>`});
 if(!pickItems.length)h+=`<p class="mut">${q?'Nichts gefunden – oben als neue Zeile übernehmen.':'Noch keine Einträge. Neues Material oben eingeben; es steht danach hier zur Auswahl.'}</p>`;
 $('#clist').innerHTML=h};
 pickDraw=draw;$('#cq').addEventListener('input',draw);draw()}
-function tabArbeiten(o){
-return`<h2>Lösung</h2><div class="opts">${LOES.map(x=>`<button class="opt" data-act="pick" data-f="loesung" data-v="${esc(x)}" aria-pressed="${o.loesung===x}">${SHAPE[x]}${esc(x)}</button>`).join('')}</div>
-<h2>Tätigkeiten <span class="mut" style="font:400 15px 'Source Sans 3',sans-serif">– steht im Rapport</span></h2><textarea data-f="taetigkeiten" placeholder="Was wurde gemacht?" style="min-height:140px">${esc(o.taetigkeiten)}</textarea>
-<h2>Material</h2>${linesHtml(o,'material')}
-<button class="add" data-act="catOpen" data-f="material">+ Material hinzufügen</button>
-<h2>Dienstleistungen</h2>${linesHtml(o,'dienst')}
-<button class="add" data-act="catOpen" data-f="dienst">+ Dienstleistung hinzufügen</button>
-<h2>Bezahlung</h2><div class="opts">${ZAHL.map(x=>`<button class="opt" data-act="pick" data-f="bezahlung" data-v="${x}" aria-pressed="${o.bezahlung===x}">${x}</button>`).join('')}</div>
+const duSel={};   // gewählte Dusche pro Einsatz (0 = Dusche 1)
+function tabArbeiten(o){const n=o.duschen.length,i=Math.min(duSel[o.id]||0,n),p=i?`duschen.${i-1}.`:'',u=i?o.duschen[i-1]:o;
+const tabs=`<div class="dtabs">${duList(o).map((x,j)=>`<button class="dtab" data-act="duSel" data-v="${j}" aria-pressed="${j===i}">${esc(x.label)}</button>`).join('')}<button class="dtab add2" data-act="duAdd">+ Weitere Dusche</button></div>`;
+const dn=duList(o)[i].nr;
+const head=n?`<div class="form dhead"><label>Bezeichnung Dusche ${dn}<input data-f="${i?p+'name':'dname'}" value="${esc(i?u.name:o.dname)}" placeholder="z. B. Bad OG, Gäste-WC" autocomplete="off"></label>
+<div class="row">${i?`<span class="grow"></span><button class="btn ghost" data-act="duDel" data-v="${i}">${IC.x} Dusche ${dn} entfernen</button>`:''}</div></div>`:'';
+return`${tabs}${head}<div class="dbody${n?' multi':''}">
+<h2>Lösung</h2><div class="opts">${LOES.map(x=>`<button class="opt" data-act="pick" data-f="${p}loesung" data-v="${esc(x)}" aria-pressed="${u.loesung===x}">${SHAPE[x]}${esc(x)}</button>`).join('')}</div>
+<h2>Tätigkeiten <span class="mut" style="font:400 15px 'Source Sans 3',sans-serif">– steht im Rapport</span></h2><textarea data-f="${p}taetigkeiten" placeholder="Was wurde gemacht?" style="min-height:140px">${esc(u.taetigkeiten)}</textarea>
+<h2>Material</h2>${linesHtml(o,p+'material')}
+<button class="add" data-act="catOpen" data-f="${p}material">+ Material hinzufügen</button>
+<h2>Dienstleistungen</h2>${linesHtml(o,p+'dienst')}
+<button class="add" data-act="catOpen" data-f="${p}dienst">+ Dienstleistung hinzufügen</button></div>
+<h2>Bezahlung${n?' <span class="mut" style="font:400 15px \'Source Sans 3\',sans-serif">– für den ganzen Einsatz</span>':''}</h2><div class="opts">${ZAHL.map(x=>`<button class="opt" data-act="pick" data-f="bezahlung" data-v="${x}" aria-pressed="${o.bezahlung===x}">${x}</button>`).join('')}</div>
 <div class="intern"><h2>Bemerkung – intern</h2><p class="note" style="margin:0 0 8px">Erscheint nicht im Rapport für den Kunden.</p><textarea data-f="bemerkung" placeholder="z. B. Wand nicht im Lot, Nachbestellung nötig…">${esc(o.bemerkung)}</textarea></div>
 <datalist id="einhL">${EINH.map(x=>`<option value="${x}"></option>`).join('')}</datalist>`}
 /* Fotos: zwei Felder nebeneinander – links Vorher, rechts Nachher – je mit Kamera und Galerie */
@@ -451,17 +464,27 @@ ${fs.length?`<div class="photos">${fs.map(([f,i])=>`<div class="ph"><img data-fo
 const todo=o.fotos.filter(f=>!fotoUp(o,f,nm)).length;
 return`<h2>Fotos</h2><div class="fcols">${col('vorher')}${col('nachher')}</div>
 ${o.fotos.length?`<div class="row" style="margin-top:18px"><button class="btn" data-act="upFotos" ${todo?'':'disabled'}>${IC.up} ${todo?'Jetzt in OneDrive hochladen':'Alle Fotos sind in OneDrive'}</button>${o.ordner?`<span class="mut">${esc(o.ordner.split('/').slice(-2).join(' / '))}</span>`:''}</div>`:''}`}
-function missing(o){const m=[];const a=o.aufwand;if(!a.ankunft||!a.ende)m.push('Arbeitszeit (Ankunft und Fertig)');if(o.art==='Abholung')return m;if(!o.taetigkeiten.trim())m.push('Tätigkeiten');if(!o.loesung)m.push('Lösung');if(!o.bezahlung)m.push('Bezahlung');if(o.art==='Ausmass'){if(!o.fotos.some(f=>f.typ==='vorher'))m.push('Vorher-Foto')}else if(!o.fotos.some(f=>f.typ==='nachher'))m.push('Nachher-Foto');if(!o.kunde.name)m.push('Kundenname');return m}
+/* Weitere Dusche: im gleichen Rapport oder als eigener Einsatz mit eigenem Rapport */
+function duAddModal(){modal(`<h2>Weitere Dusche</h2><p class="mut" style="margin-top:0">Wie soll die weitere Dusche rapportiert werden?</p>
+<div class="dchoice"><button data-act="duNew" data-v="gleich"><b>Im gleichen Rapport</b><span>Alle Duschen stehen zusammen in einem Rapport – eine Arbeitszeit, eine Unterschrift.</span></button>
+<button data-act="duNew" data-v="eigen"><b>Als eigener Rapport</b><span>Neuer Einsatz mit den gleichen Kunden- und Auftragsdaten – eigene Arbeitszeit, Fotos, Unterschrift und eigenes PDF.</span></button></div>
+<div class="row" style="margin-top:14px"><span class="grow"></span><button class="btn ghost" data-act="close">Abbrechen</button></div>`)}
+function duCopy(o){const base=o.teilVon||o.id,sib=Object.values(L.orders).filter(x=>x.id===base||x.teilVon===base),k=sib.length+1,n=blank();
+for(const f of['nr','datum','zeitVon','zeitBis','art','kontakt','kontaktTel','auftragsnr','meldungsnr','abnr','hersteller','materialTyp','materialort','abholDatum','beschreibung','anweisungen','ordner','ordnerNeu'])n[f]=o[f];
+n.kunde=Object.assign({},o.kunde);n.id=base+'-d'+k;while(L.orders[n.id])n.id+='x';n.teil='Dusche '+k;n.teilVon=base;
+if(!o.teil&&o.status!=='abgeschlossen'){o.teil='Dusche 1';save(o)}
+save(n);return n}
+function missing(o){const m=[];const a=o.aufwand;if(!a.ankunft||!a.ende)m.push('Arbeitszeit (Ankunft und Fertig)');if(o.art==='Abholung')return m;
+const dl=duList(o);for(const u of dl){const sx=dl.length>1?` (Dusche ${u.nr})`:'';if(!String(u.taetigkeiten||'').trim())m.push('Tätigkeiten'+sx);if(!u.loesung)m.push('Lösung'+sx)}if(!o.bezahlung)m.push('Bezahlung');if(o.art==='Ausmass'){if(!o.fotos.some(f=>f.typ==='vorher'))m.push('Vorher-Foto')}else if(!o.fotos.some(f=>f.typ==='nachher'))m.push('Nachher-Foto');if(!o.kunde.name)m.push('Kundenname');return m}
 function folderBox(o){const f=o.ordner;const shown=f?f.split('/').slice(-2).join(' / '):'';
 return`<div class="mut">Ablage in OneDrive</div><div class="folder"><code id="fold">${f?esc(shown):(auth==='ok'?'wird gesucht…':esc(L.cfg.kundenPfad+' / '+folderName(o)))}</code>${auth==='ok'?'<button class="btn plain" data-act="pickFolder">Ordner ändern</button>':''}</div>`}
 function tabRapport(o){const c=calc(o),done=o.status==='abgeschlossen',miss=missing(o);
 const sum=`<div class="sum">${kv('Kunde',esc(full(o))+(o.kunde.strasse?'<br>'+esc(o.kunde.strasse)+', '+esc(clean(o.kunde.plz+' '+o.kunde.ort)):''))}
-${kv('Auftrag',esc(o.art)+(o.modell?' · '+esc(o.modell):''))}${kv('Lösung',esc(o.loesung))}
+${kv('Auftrag',esc(o.art)+(o.teil?' · '+esc(o.teil):'')+(o.modell?' · '+esc(o.modell):''))}
 ${kv('Arbeitszeit',esc(ivs(o).filter(iv=>iv.von).map(iv=>iv.von+'–'+(iv.bis||'…')).join(', '))+(o.aufwand.ankunft?' · ':'')+hf(c.arbH))}
-${kv('Tätigkeiten','<span class="txt">'+esc(o.taetigkeiten)+'</span>')}
-${kv('Glas',esc([o.glas.art,o.glas.dicke,o.glas.masse].filter(Boolean).join(', ')))}${kv('Beschläge',esc(o.glas.beschlaege))}${kv('Silikon',esc(o.glas.silikon))}
-${kv('Material',o.material.filter(m=>m.bez||m.nr).map(m=>`${esc(m.menge||1)} ${esc(m.einheit||'×')} ${esc(m.bez)}${m.nr?' ('+esc(m.nr)+')':''}`).join('<br>'))}
-${kv('Dienstleistungen',o.dienst.filter(m=>m.bez||m.code).map(m=>`${esc(m.menge||1)} ${esc(m.einheit||'×')} ${esc(m.bez||m.code)}${m.code&&m.bez?' ('+esc(m.code)+')':''}`).join('<br>'))}
+${duList(o).map((u,j,all)=>(all.length>1?`<h3 class="dsum">${esc(u.label)}</h3>`:'')+kv('Lösung',esc(u.loesung))+kv('Tätigkeiten','<span class="txt">'+esc(u.taetigkeiten)+'</span>')
++kv('Material',u.material.filter(m=>m.bez||m.nr).map(m=>`${esc(m.menge||1)} ${esc(m.einheit||'×')} ${esc(m.bez)}${m.nr?' ('+esc(m.nr)+')':''}`).join('<br>'))
++kv('Dienstleistungen',u.dienst.filter(m=>m.bez||m.code).map(m=>`${esc(m.menge||1)} × ${esc(m.bez||m.code)}`).join('<br>'))).join('')}
 ${kv('Bezahlung',esc(o.bezahlung))}${kv('Techniker',esc(L.firma.techniker))}${kv('Fotos',o.fotos.length?`${o.fotos.filter(f=>f.typ==='vorher').length} vorher, ${o.fotos.filter(f=>f.typ==='nachher').length} nachher`:'')}
 ${done?kv('Weiteres Vorgehen',esc(o.folge.join(', '))):''}${done&&o.unterschrift&&o.unterschrift.bemerkung?kv('Bemerkung Kunde','<span class="txt">'+esc(o.unterschrift.bemerkung)+'</span>'):''}</div>`;
 if(done){const ab=o.abgeschlossen||{};const zt=ab.zeit?new Date(ab.zeit):null;const wait=outSum[o.id]||[];const a=o.ablage;
@@ -544,9 +567,10 @@ const f=el.dataset.f;if(!f||!cur())return;const o=cur();setPath(o,f,el.value);if
 if(f.startsWith('kunde.'))delete akten[o.id];
 if(f.startsWith('aufwand.'))updAufwand(o);
 if(f==='nr'||f==='kunde.name'||f==='kunde.vorname')renderHeader();
-if((f==='art'||f==='materialTyp')&&edit)render()});
+if((f==='art'||f==='materialTyp')&&edit)render();
+if(f==='dname'||/^duschen\.\d+\.name$/.test(f)){const j=f==='dname'?0:+f.split('.')[1]+1,t=document.querySelector(`.dtab[data-v="${j}"]`);if(t)t.textContent=duList(o)[j].label}});
 $('#main').addEventListener('change',e=>{const el=e.target;const f=el.dataset.f;if(!f||!cur())return;const o=cur();
-const m=/^material\.(\d+)\.nr$/.exec(f);if(m&&el.value){const known=matCatalog().find(x=>nrm(x.nr)===nrm(el.value)&&x.bez);const row=o.material[+m[1]];if(known&&row&&!row.bez){row.bez=known.bez;if(!row.einheit)row.einheit=known.einheit;save(o);render()}}});
+const m=/^((?:duschen\.\d+\.)?material)\.(\d+)\.nr$/.exec(f);if(m&&el.value){const known=matCatalog().find(x=>nrm(x.nr)===nrm(el.value)&&x.bez);const row=getPath(o,m[1])[+m[2]];if(known&&row&&!row.bez){row.bez=known.bez;if(!row.einheit)row.einheit=known.einheit;save(o);render()}}});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;const a=b.dataset.act,v=b.dataset.v,o=cur();
 switch(a){
 case'open':curId=b.dataset.id;view='order';tab=L.orders[curId].status==='abgeschlossen'?'rapport':'einsatz';edit=false;render();scrollTo(0,0);break;
@@ -570,12 +594,12 @@ case'now':setPath(o,b.dataset.f,nowHM());save(o);render();break;
 case'set':setPath(o,b.dataset.f,v);save(o);render();break;
 case'pick':setPath(o,b.dataset.f,getPath(o,b.dataset.f)===v?'':v);save(o);render();break;
 case'catOpen':catModal(b.dataset.f);break;
-case'catPick':{const m=pickItems[+b.dataset.i],k=b.dataset.f;if(!m)break;const ex=o[k].find(r=>rowKey(k,r)===rowKey(k,m));
-if(ex)ex.menge=String(num(ex.menge||1)+1);else o[k].push(k==='material'?{nr:m.nr,bez:m.bez,menge:'1',einheit:m.einheit}:{code:m.code,bez:m.bez||m.code,menge:'1',einheit:''});
+case'catPick':{const m=pickItems[+b.dataset.i],k=b.dataset.f;if(!m)break;const arr=getPath(o,k),ex=arr.find(r=>rowKey(k,r)===rowKey(k,m));
+if(ex)ex.menge=String(num(ex.menge||1)+1);else arr.push(k.endsWith('material')?{nr:m.nr,bez:m.bez,menge:'1',einheit:m.einheit}:{code:m.code,bez:m.bez||m.code,menge:'1',einheit:''});
 save(o);render();pickDraw&&pickDraw();toast((ex?'Menge erhöht: ':'Hinzugefügt: ')+(m.bez||m.nr||m.code));break}
-case'catNew':{const k=b.dataset.f,t=(($('#cq')||{}).value||'').trim(),isNr=k==='material'&&/\d/.test(t)&&!/\s/.test(t);
-const row=k==='material'?{nr:isNr?t:'',bez:isNr?'':t,menge:'1',einheit:''}:{code:'',bez:t,menge:'1',einheit:''};o[k].push(row);save(o);close();render();
-const i=o[k].length-1;setTimeout(()=>{const x=document.querySelector(`[data-f="${k}.${i}.${row.bez?'menge':'bez'}"]`);if(x){x.focus();x.scrollIntoView({block:'center'})}},60);break}
+case'catNew':{const k=b.dataset.f,t=(($('#cq')||{}).value||'').trim(),isM=k.endsWith('material'),isNr=isM&&/\d/.test(t)&&!/\s/.test(t);
+const row=isM?{nr:isNr?t:'',bez:isNr?'':t,menge:'1',einheit:''}:{code:'',bez:t,menge:'1',einheit:''};const arr=getPath(o,k);arr.push(row);save(o);close();render();
+const i=arr.length-1;setTimeout(()=>{const x=document.querySelector(`[data-f="${k}.${i}.${row.bez?'menge':'bez'}"]`);if(x){x.focus();x.scrollIntoView({block:'center'})}},60);break}
 case'delRow':getPath(o,b.dataset.f).splice(+v,1);save(o);render();break;
 case'tStart':{const a2=o.aufwand;if(!a2.ankunft)a2.ankunft=nowHM();else a2.weitere.push({von:nowHM(),bis:''});save(o);render();break}
 case'tStop':{const a2=o.aufwand,w=a2.weitere;if(w.length)w[w.length-1].bis=nowHM();else a2.ende=nowHM();save(o);render();break}
@@ -589,6 +613,11 @@ case'delFoto':ask('Foto löschen?','Das Foto wird aus diesem Einsatz entfernt.',
 case'cam':if(v)L.ui.fotoTyp=v;$('#camIn').click();break;
 case'gal':if(v)L.ui.fotoTyp=v;$('#galIn').click();break;
 case'upFotos':upFotos(o);break;
+case'duSel':duSel[o.id]=+v;render();break;
+case'duAdd':duAddModal();break;
+case'duNew':if(v==='gleich'){o.duschen.push(duBlank());duSel[o.id]=o.duschen.length;save(o);close();render();toast('Dusche '+duList(o).slice(-1)[0].nr+' hinzugefügt')}
+else{close();const n=duCopy(o);curId=n.id;tab='arbeiten';edit=false;render();scrollTo(0,0);toast(`Eigener Einsatz für ${n.teil} angelegt`)}break;
+case'duDel':{const j=+v;ask(`Dusche ${duList(o)[j].nr} entfernen?`,'Lösung, Tätigkeiten, Material und Dienstleistungen dieser Dusche werden gelöscht.','Entfernen',()=>{o.duschen.splice(j-1,1);duSel[o.id]=0;save(o);render()});break}
 case'finish':{const m=missing(o);if(m.length)ask('Trotzdem abschliessen?','Noch nicht ausgefüllt: '+m.join(', ')+'.','Abschliessen',()=>closeOrder(o));else closeOrder(o);break}
 case'sigClear':{const s=sd(o);delete s.png;const c=$('#sig');if(c)c.getContext('2d').clearRect(0,0,c.width,c.height);break}
 case'reopen':ask('Rapport wieder öffnen?','Der Einsatz wird wieder bearbeitbar.'+(o.unterschrift&&o.unterschrift.png?' Die Unterschrift wird entfernt und muss neu eingeholt werden.':'')+' Bereits abgelegte Dateien in OneDrive bleiben, bis Sie erneut abschliessen.','Wieder öffnen',()=>{const u=o.unterschrift;if(u)sigDraft[o.id]={name:u.name,email:u.email,bemerkung:u.bemerkung};o.status='offen';o.unterschrift=null;o.abgeschlossen=null;save(o);render()});break;
@@ -662,12 +691,13 @@ const ax=lg?M+LW+4:M;font(8.5,'normal',GREY);const fl=[F.adresse,[F.tel,F.email]
 if(!lg){font(14,'bold');d.text(F.name||'A. Corso Glas-Duschen',M,y+4);font(8.5,'normal',GREY)}
 fl.forEach((t,i)=>d.text(t,ax,(lg?y+LH-10:y+9)+i*3.8));
 font(22,'bold',WINE);d.text('Rapport',W-M,y+5,{align:'right'});
-font(9.5);d.text(`${o.art||''}  ·  ${dShort(o.datum)}`,W-M,y+10.5,{align:'right'});if(o.nr)d.text(`Einsatz ${o.nr}`,W-M,y+15,{align:'right'});
+font(9.5);d.text(`${o.art||''}  ·  ${dShort(o.datum)}`,W-M,y+10.5,{align:'right'});if(o.nr||o.teil)d.text([o.nr?'Einsatz '+o.nr:'',o.teil].filter(Boolean).join('  ·  '),W-M,y+15,{align:'right'});
+const dl=duList(o),multi=dl.length>1;
 y+=Math.max(21,LH);d.setDrawColor(...RED);d.setLineWidth(.8);d.line(M,y,W-M,y);y+=8;
 /* Kunde + Auftrag */
 const k=o.kunde,half=(CW-8)/2;font(11.5,'bold',WINE);d.text('Kunde / Objekt',M,y);d.text('Auftrag',M+half+8,y);y+=6.5;
 const y1=kvCol(M,half,[['Name',full(o)],['Adresse',[k.strasse,clean(k.plz+' '+k.ort)].filter(Boolean).join('\n')],['Telefon',k.tel],['E-Mail',k.email],['Kontakt',[o.kontakt,o.kontaktTel].filter(Boolean).join(', ')]],y);
-const y2=kvCol(M+half+8,half,[['Auftragsart',o.art],o.art==='Abholung'?['Abholort',lines(o.materialort).join('\n')]:['Material',matTxt(o)],['Datum',dLong(o.datum)],['Auftrags-Nr.',o.auftragsnr],['Meldungs-Nr.',o.meldungsnr],['AB-Nr.',o.abnr],['Hersteller',o.hersteller],['Modell',o.modell],['Lösung',o.loesung],['Bezahlung',o.bezahlung],['Techniker',F.techniker]],y);
+const y2=kvCol(M+half+8,half,[['Auftragsart',o.art],o.art==='Abholung'?['Abholort',lines(o.materialort).join('\n')]:['Material',matTxt(o)],['Datum',dLong(o.datum)],['Auftrags-Nr.',o.auftragsnr],['Meldungs-Nr.',o.meldungsnr],['AB-Nr.',o.abnr],['Hersteller',o.hersteller],['Modell',o.modell],['Lösung',multi?'':o.loesung],['Duschen',multi?String(dl.length):''],['Bezahlung',o.bezahlung],['Techniker',F.techniker]],y);
 y=Math.max(y1,y2)+1;
 if(o.beschreibung){sec('Auftrag');para(o.beschreibung)}
 sec('Arbeitszeit');need(16);
@@ -675,11 +705,15 @@ const zs=ivs(o).filter(iv=>iv.von||iv.bis),z0=zs[0]||{},zN=zs[zs.length-1]||{};
 const cols=[['Ankunft',z0.von||'–'],['Fertig',zN.bis||'–'],['Arbeitszeit total',hf(c.arbH)]];
 const cw=CW/4,lst=cols.length-1;cols.forEach(([l,v],i)=>{font(8.5,'normal',GREY);d.text(l,M+i*cw,y);font(i===lst?12:11,i===lst?'bold':'normal',i===lst?WINE:INK);d.text(String(v),M+i*cw,y+5.5)});y+=11;
 if(zs.length>1){font(9,'normal',GREY);d.text('Arbeitszeiten: '+zs.map(iv=>`${iv.von||'?'}–${iv.bis||'?'}`).join(',  '),M,y);y+=5.5}
-sec('Ausgeführte Arbeiten');para(o.taetigkeiten);
-const mat=o.material.filter(m=>m.bez||m.nr),dn=o.dienst.filter(m=>m.bez||m.code);const mg=m=>(m.menge||'1')+(m.einheit?' '+m.einheit:'');
-if(mat.length||dn.length){sec(mat.length&&dn.length?'Material & Dienstleistungen':mat.length?'Material':'Dienstleistungen');
+/* Ausgeführte Arbeiten – bei mehreren Duschen ein Abschnitt pro Dusche */
+const mg=m=>(m.menge||'1')+(m.einheit?' '+m.einheit:'');
+for(const u of dl){const mat=u.material.filter(m=>m.bez||m.nr),dn=u.dienst.filter(m=>m.bez||m.code);
+if(multi){sec(u.label);if(u.loesung){font(8.5,'normal',GREY);d.text('Lösung',M,y);font(10);d.text(u.loesung,M+32,y);y+=6}
+need(10);font(8.5,'normal',GREY);d.text('Ausgeführte Arbeiten',M,y);y+=4.7;para(u.taetigkeiten)}
+else{sec('Ausgeführte Arbeiten');para(u.taetigkeiten)}
+if(mat.length||dn.length){if(multi)y+=4;else sec(mat.length&&dn.length?'Material & Dienstleistungen':mat.length?'Material':'Dienstleistungen');
 const hasNr=mat.some(m=>m.nr);   // Codes der Dienstleistungen erscheinen nicht im Rapport
-table(['Art.-Nr.','Bezeichnung','Menge'],[...mat.map(m=>[m.nr,m.bez||m.nr,mg(m)]),...dn.map(m=>['',m.bez||m.code,m.menge||'1'])],hasNr?[38,CW-64,26]:[0,CW-26,26])}
+table(['Art.-Nr.','Bezeichnung','Menge'],[...mat.map(m=>[m.nr,m.bez||m.nr,mg(m)]),...dn.map(m=>['',m.bez||m.code,m.menge||'1'])],hasNr?[38,CW-64,26]:[0,CW-26,26])}}
 if(o.folge.length){sec('Weiteres Vorgehen');para(o.folge.join(', '))}
 /* Unterschrift */
 need(40);sec('Bestätigung Kunde');
@@ -699,7 +733,7 @@ d.setFillColor(240,246,249);d.rect(x,y,fw,fh,'F');d.addImage(cv.toDataURL('image
 font(8.5,'normal',GREY);d.text(lbl,x,y+fh+4);col++;if(col===3){col=0;y+=fh+9}}}
 /* Fusszeile */
 const n=d.getNumberOfPages();for(let i=1;i<=n;i++){d.setPage(i);font(8,'normal',GREY);d.setDrawColor(215,230,236);d.setLineWidth(.2);d.line(M,286,W-M,286);
-d.text(`${F.name||'A. Corso Glas-Duschen'}  ·  Rapport ${o.nr||''}  ·  ${full(o)}`,M,290.5);d.text(`Seite ${i} / ${n}`,W-M,290.5,{align:'right'})}
+d.text(`${F.name||'A. Corso Glas-Duschen'}  ·  Rapport ${o.nr||''}${o.teil?' '+o.teil:''}  ·  ${full(o)}`,M,290.5);d.text(`Seite ${i} / ${n}`,W-M,290.5,{align:'right'})}
 return d}
 
 /* ---------- Start ---------- */

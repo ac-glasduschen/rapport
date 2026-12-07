@@ -1,7 +1,8 @@
 /* Offline-Speicher der App. Bei jeder neuen Version VERSION erhöhen.
    Version 6: Reiter Arbeiten ohne Glas/Beschläge und ohne Codes, Bezahlung Bar Franken/Euro,
-   Fotos in zwei Feldern (Vorher / Nachher) und sofort hochladbar. */
-const VERSION = 'rapport-ac-6';
+   Fotos in zwei Feldern (Vorher / Nachher) und sofort hochladbar.
+   Version 7: mehrere Duschen pro Einsatz (gleicher Rapport) oder eigener Rapport pro Dusche. */
+const VERSION = 'rapport-ac-7';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];

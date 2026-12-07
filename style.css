@@ -176,6 +176,18 @@ fieldset:disabled{opacity:.75}
 .ph .st{font-size:13px;color:var(--mut);padding:0 10px 8px}
 .ph .seg button{min-height:42px;padding:0 12px;font-size:15px}
 .picks{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px}
+.dtabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px}
+.dtab{min-height:46px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:var(--card);font:600 16px "Source Sans 3",system-ui,sans-serif;color:var(--ink);box-shadow:var(--shadow)}
+.dtab[aria-pressed=true]{background:linear-gradient(135deg,#0E5F86,#2E8FB5);color:#fff;border-color:transparent}
+.dtab.add2{border:1.5px dashed light-dark(#a9d3e2,#2b4a57);background:transparent;color:var(--wine2);box-shadow:none}
+.dhead{margin-top:10px;align-items:end}
+.dbody.multi{border-left:4px solid var(--red);padding-left:16px;margin-top:6px}
+.dchoice{display:grid;gap:12px}
+.dchoice button{text-align:left;padding:16px 18px;border-radius:14px;border:1px solid var(--line);background:var(--card);display:grid;gap:4px;font:inherit;color:var(--ink);cursor:pointer}
+.dchoice button:hover{border-color:var(--red)}
+.dchoice b{font-size:18px;color:var(--wine2)}
+.dchoice span{color:var(--mut);font-size:15px}
+.dsum{margin:16px 0 4px;font:600 17px "Source Sans 3",system-ui,sans-serif;color:var(--wine2)}
 .fcols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .fcol{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:var(--shadow);min-height:220px}
 .fhead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:12px}
