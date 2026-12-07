@@ -9,8 +9,9 @@
    Version 12: Videos aufnehmen (Reiter Fotos), grosse Dateien per Upload-Sitzung nach OneDrive.
    Version 13: Nummern wie im Duschservice-PDF: Debitor-Bestell-Nr., Bestelldaten, Vg.-Nr. Ware.
    Version 14: Handy-Ansicht: Adresse über den Karten-Knöpfen statt daneben.
-   Version 15: Aufwand ohne "Weitere Arbeitszeit"; nach "Arbeit beenden" nur noch "Weiterarbeiten". */
-const VERSION = 'rapport-ac-15';
+   Version 15: Aufwand ohne "Weitere Arbeitszeit"; nach "Arbeit beenden" nur noch "Weiterarbeiten".
+   Version 16: Lösungen neu sortiert: Eckdusche, Runddusche, U-Lösung, Nische, Seitenwand, Badewannenabtrennung. */
+const VERSION = 'rapport-ac-16';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg', './apple-maps.svg',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];

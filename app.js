@@ -8,7 +8,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const CFG=Object.assign({clientId:'',authority:'https://login.microsoftonline.com/common',kundenPfad:'KUNDEN ORDNER',appPfad:'Rapport-App'},window.RAPPORT_CONFIG||{});
 /* Auftragsarten: [Name, Anzeige im Feld links in der Liste – ganze Wörter, \n = neue Zeile] */
 const ARTEN=[['Ausmass','Ausmass'],['Service','Service'],['Montage','Montage'],['Montage mit Demontage','Montage\nDemontage'],['Abholung','Abholung'],['Bringen','Bringen'],['Erweiterung','Erweiterung']];
-const LOES=['Eckdusche','Nische','Runddusche','Seitenwand alleinstehend','Badewannenabtrennung','U-Lösung'];
+const LOES=['Eckdusche','Runddusche','U-Lösung','Nische','Seitenwand alleinstehend','Badewannenabtrennung'];
 const ZAHL=['Twint','Bar Franken','Bar Euro','Rechnung'];
 /* Dienstleistungs-Codes wie in der Hersteller-App; die Bezeichnung lässt sich in der Zeile anpassen */
 const CODES=[['ABHOLUNG','Abholung'],['AUSMASS','Ausmass'],['SCHADENAUFNAHME','Schadenaufnahme'],['SERVICEZEIT','Servicezeit','h'],['SILIKON NEU','Silikonfugen neu'],['SILIKON NEU 2','Silikonfugen neu (2)'],['FEINSTEINZEUG','Feinsteinzeug'],
