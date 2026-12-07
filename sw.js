@@ -4,8 +4,9 @@
    Version 7: mehrere Duschen pro Einsatz (gleicher Rapport) oder eigener Rapport pro Dusche.
    Version 8: beim Update immer frisch vom Server laden (nicht aus dem Browser-Cache).
    Version 9: zweiter Navigationsknopf für Apple Karten.
-   Version 10: Auftragsart in der Liste als ganzes Wort, "Lieferung" heisst neu "Bringen". */
-const VERSION = 'rapport-ac-10';
+   Version 10: Auftragsart in der Liste als ganzes Wort, "Lieferung" heisst neu "Bringen".
+   Version 11: Einsatz links, Kunde rechts; Abholung zeigt rechts den Abholort, neu Bestell-Nr. und Vorgangs-Nr. */
+const VERSION = 'rapport-ac-11';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg', './apple-maps.svg',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
