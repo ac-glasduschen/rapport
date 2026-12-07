@@ -1,7 +1,7 @@
 /* Offline-Speicher der App. Bei jeder neuen Version VERSION erhöhen.
-   Version 4: Unterschriftsfeld direkt im Reiter Rapport. */
-const VERSION = 'rapport-ac-4';
-const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png',
+   Version 5: Einsatz-Seite mit Google-Maps-Knopf, Abholung als eigener Einsatz. */
+const VERSION = 'rapport-ac-5';
+const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
 
