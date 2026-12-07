@@ -1,4 +1,5 @@
-/* Offline-Speicher der App. Bei jeder neuen Version VERSION erhöhen. */
+/* Offline-Speicher der App. Bei jeder neuen Version VERSION erhöhen.
+   Version 4: Unterschriftsfeld direkt im Reiter Rapport. */
 const VERSION = 'rapport-ac-4';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js'];
