@@ -75,7 +75,7 @@ function blank(){return{id:'e'+Date.now().toString(36),nr:'',datum:iso(new Date(
 kunde:{name:'',vorname:'',strasse:'',plz:'',ort:'',tel:'',email:''},kontakt:'',kontaktTel:'',standort:'',auftragsnr:'',meldungsnr:'',abnr:'',hersteller:'',modell:'',materialTyp:'',materialort:'',abholDatum:'',beschreibung:'',anweisungen:'',
 aufwand:{ankunft:'',ende:'',weitere:[],pause:'',anfahrt:'',rueckfahrt:''},material:[],dienst:[],loesung:'',bezahlung:'',glas:{art:'',dicke:'',masse:'',beschlaege:'',silikon:''},
 taetigkeiten:'',bemerkung:'',folge:[],fotos:[],unterschrift:null,abgeschlossen:null,ordner:'',ablage:null,
-dname:'',duschen:[],teil:'',teilVon:'',bestellnr:'',vgnr:'',abhol:{name:'',strasse:'',plz:'',ort:'',tel:'',email:''}}}
+dname:'',duschen:[],teil:'',teilVon:'',bestellnr:'',bestelldaten:'',vgnr:'',abhol:{name:'',strasse:'',plz:'',ort:'',tel:'',email:''}}}
 /* Weitere Duschen im gleichen Rapport: Dusche 1 = Felder des Einsatzes, Dusche 2… = o.duschen[] */
 const duBlank=()=>({name:'',loesung:'',taetigkeiten:'',material:[],dienst:[]});
 const duList=o=>{const off=o.teil?(parseInt(String(o.teil).replace(/\D/g,''),10)||1)-1:0;   // eigener Rapport "Dusche 2" zählt ab 2
@@ -326,7 +326,7 @@ function renderList(){
 const today=iso(new Date());const q=(L.ui.q||'').toLowerCase().trim();
 let list=Object.values(L.orders).filter(o=>L.ui.filter==='alle'||o.status===L.ui.filter);
 if(L.ui.day)list=list.filter(o=>o.datum===L.ui.day);
-if(q)list=list.filter(o=>[o.nr,o.auftragsnr,o.meldungsnr,o.abnr,o.bestellnr,o.vgnr,o.abhol.name,o.abhol.ort,o.kunde.name,o.kunde.vorname,o.kunde.ort,o.kunde.strasse,o.beschreibung,o.modell,o.hersteller].join(' ').toLowerCase().includes(q));
+if(q)list=list.filter(o=>[o.nr,o.auftragsnr,o.meldungsnr,o.abnr,o.bestellnr,o.bestelldaten,o.vgnr,o.abhol.name,o.abhol.ort,o.kunde.name,o.kunde.vorname,o.kunde.ort,o.kunde.strasse,o.beschreibung,o.modell,o.hersteller].join(' ').toLowerCase().includes(q));
 const desc=L.ui.filter==='abgeschlossen';
 list.sort((a,b)=>(((a.datum||'9')+(a.zeitVon||'99')).localeCompare((b.datum||'9')+(b.zeitVon||'99'))||((a.art==='Abholung'?0:1)-(b.art==='Abholung'?0:1)))*(desc?-1:1));
 const groups=[];for(const o of list){const g=groups[groups.length-1];if(g&&g.d===o.datum)g.l.push(o);else groups.push({d:o.datum,l:[o]})}
@@ -376,8 +376,9 @@ ${inp('kunde.tel','Telefon',o.kunde.tel,'type="tel" autocomplete="off"')}${inp('
 ${inp('kontakt','Kontaktperson vor Ort',o.kontakt,'placeholder="falls nicht der Kunde selbst"')}${inp('kontaktTel','Telefon Kontaktperson',o.kontaktTel,'type="tel" autocomplete="off"')}
 <h2 class="full">Auftrag</h2>
 ${inp('auftragsnr','Auftragsnummer',o.auftragsnr)}${inp('meldungsnr','Meldungs-Nr. (Hersteller)',o.meldungsnr)}
-${inp('bestellnr','Bestell-Nr. (Debitor-Bestell-Nr.)',o.bestellnr)}${inp('vgnr','Vorgangs-Nr. Ware',o.vgnr)}
-${inp('abnr','AB-Nummer (Auftragsbestätigung)',o.abnr)}${inp('hersteller','Hersteller / Auftraggeber',o.hersteller,'placeholder="leer = Direktauftrag"')}
+${inp('bestellnr','Debitor-Bestell-Nr.',o.bestellnr)}${inp('bestelldaten','Bestelldaten',o.bestelldaten)}
+${inp('vgnr','Vg.-Nr. Ware',o.vgnr)}${inp('abnr','AB-Nummer (Auftragsbestätigung)',o.abnr)}
+<div class="full">${inp('hersteller','Hersteller / Auftraggeber',o.hersteller,'placeholder="leer = Direktauftrag"')}</div>
 <div class="full">${inp('modell','Modell der Duschkabine',o.modell)}</div>
 ${o.art==='Abholung'?''
 :`<label>Materialstandort<select data-f="materialTyp">${MATORT.map(([v,l])=>`<option value="${v}" ${o.materialTyp===v?'selected':''}>${v==='Lager'?esc(lager()):l}</option>`).join('')}</select></label>
@@ -387,7 +388,7 @@ ${o.materialTyp==='Fachmarkt'?`${inp('abholDatum','Abgeholt am (leer = Datum vom
 <div class="full row"><button class="btn" data-act="edit">Fertig</button><span class="grow"></span><button class="btn ghost" data-act="delOrder">${IC.x} Einsatz löschen</button></div></div>`;
 const k=o.kunde,adr=[k.strasse,clean(`${k.plz} ${k.ort}`)].filter(Boolean);
 const telA=t=>t?`<a href="tel:${esc(t.replace(/[^\d+]/g,''))}">${esc(t)}</a>`:'',mailA=m=>m?`<a href="mailto:${esc(m)}">${esc(m)}</a>`:'';
-const nums=kv('Einsatz-Nr.',esc(o.nr))+kv('Bestell-Nr.',esc(o.bestellnr))+kv('Vorgangs-Nr. Ware',esc(o.vgnr))+kv('Meldungs-Nr.',esc(o.meldungsnr))+kv('Auftragsnummer',esc(o.auftragsnr))+kv('AB-Nummer',esc(o.abnr));
+const nums=kv('Einsatz-Nr.',esc(o.nr))+kv('Debitor-Bestell-Nr.',esc(o.bestellnr))+kv('Bestelldaten',esc(o.bestelldaten))+kv('Vg.-Nr. Ware',esc(o.vgnr))+kv('Meldungs-Nr.',esc(o.meldungsnr))+kv('Auftragsnummer',esc(o.auftragsnr))+kv('AB-Nummer',esc(o.abnr));
 let cols;
 if(o.art==='Abholung'){   // Abholung: links der Einsatz, rechts nur der Abholort (Fachmarkt)
 const A=o.abhol;
@@ -514,7 +515,7 @@ function duAddModal(){modal(`<h2>Weitere Dusche</h2><p class="mut" style="margin
 <button data-act="duNew" data-v="eigen"><b>Als eigener Rapport</b><span>Neuer Einsatz mit den gleichen Kunden- und Auftragsdaten – eigene Arbeitszeit, Fotos, Unterschrift und eigenes PDF.</span></button></div>
 <div class="row" style="margin-top:14px"><span class="grow"></span><button class="btn ghost" data-act="close">Abbrechen</button></div>`)}
 function duCopy(o){const base=o.teilVon||o.id,sib=Object.values(L.orders).filter(x=>x.id===base||x.teilVon===base),k=sib.length+1,n=blank();
-for(const f of['nr','datum','zeitVon','zeitBis','art','kontakt','kontaktTel','auftragsnr','meldungsnr','abnr','hersteller','materialTyp','materialort','abholDatum','beschreibung','anweisungen','ordner','ordnerNeu','bestellnr','vgnr'])n[f]=o[f];
+for(const f of['nr','datum','zeitVon','zeitBis','art','kontakt','kontaktTel','auftragsnr','meldungsnr','abnr','hersteller','materialTyp','materialort','abholDatum','beschreibung','anweisungen','ordner','ordnerNeu','bestellnr','bestelldaten','vgnr'])n[f]=o[f];
 n.kunde=Object.assign({},o.kunde);n.abhol=Object.assign({},o.abhol);n.id=base+'-d'+k;while(L.orders[n.id])n.id+='x';n.teil='Dusche '+k;n.teilVon=base;
 if(!o.teil&&o.status!=='abgeschlossen'){o.teil='Dusche 1';save(o)}
 save(n);return n}
@@ -745,7 +746,7 @@ y+=Math.max(21,LH);d.setDrawColor(...RED);d.setLineWidth(.8);d.line(M,y,W-M,y);y
 const k=o.kunde,A=o.abhol,isAb=o.art==='Abholung',half=(CW-8)/2;font(11.5,'bold',WINE);d.text(isAb?'Abholort':'Kunde / Objekt',M,y);d.text('Auftrag',M+half+8,y);y+=6.5;
 const y1=kvCol(M,half,isAb?[['Name',A.name],['Adresse',abhAdr(o).join('\n')],['Telefon',A.tel],['E-Mail',A.email],['Für Kunde',full(o)]]
 :[['Name',full(o)],['Adresse',[k.strasse,clean(k.plz+' '+k.ort)].filter(Boolean).join('\n')],['Telefon',k.tel],['E-Mail',k.email],['Kontakt',[o.kontakt,o.kontaktTel].filter(Boolean).join(', ')]],y);
-const y2=kvCol(M+half+8,half,[['Auftragsart',o.art],isAb?['','']:['Material',matTxt(o)],['Datum',dLong(o.datum)],['Bestell-Nr.',o.bestellnr],['Vorgangs-Nr. Ware',o.vgnr],['Auftrags-Nr.',o.auftragsnr],['Meldungs-Nr.',o.meldungsnr],['AB-Nr.',o.abnr],['Hersteller',o.hersteller],['Modell',o.modell],['Lösung',multi?'':o.loesung],['Duschen',multi?String(dl.length):''],['Bezahlung',o.bezahlung],['Techniker',F.techniker]],y);
+const y2=kvCol(M+half+8,half,[['Auftragsart',o.art],isAb?['','']:['Material',matTxt(o)],['Datum',dLong(o.datum)],['Debitor-Best.-Nr.',o.bestellnr],['Bestelldaten',o.bestelldaten],['Vg.-Nr. Ware',o.vgnr],['Auftrags-Nr.',o.auftragsnr],['Meldungs-Nr.',o.meldungsnr],['AB-Nr.',o.abnr],['Hersteller',o.hersteller],['Modell',o.modell],['Lösung',multi?'':o.loesung],['Duschen',multi?String(dl.length):''],['Bezahlung',o.bezahlung],['Techniker',F.techniker]],y);
 y=Math.max(y1,y2)+1;
 if(o.beschreibung){sec('Auftrag');para(o.beschreibung)}
 sec('Arbeitszeit');need(16);
