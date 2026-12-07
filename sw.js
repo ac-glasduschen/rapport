@@ -7,8 +7,9 @@
    Version 10: Auftragsart in der Liste als ganzes Wort, "Lieferung" heisst neu "Bringen".
    Version 11: Einsatz links, Kunde rechts; Abholung zeigt rechts den Abholort, neu Bestell-Nr. und Vorgangs-Nr.
    Version 12: Videos aufnehmen (Reiter Fotos), grosse Dateien per Upload-Sitzung nach OneDrive.
-   Version 13: Nummern wie im Duschservice-PDF: Debitor-Bestell-Nr., Bestelldaten, Vg.-Nr. Ware. */
-const VERSION = 'rapport-ac-13';
+   Version 13: Nummern wie im Duschservice-PDF: Debitor-Bestell-Nr., Bestelldaten, Vg.-Nr. Ware.
+   Version 14: Handy-Ansicht: Adresse über den Karten-Knöpfen statt daneben. */
+const VERSION = 'rapport-ac-14';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg', './apple-maps.svg',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
