@@ -2,9 +2,10 @@
    Version 6: Reiter Arbeiten ohne Glas/Beschläge und ohne Codes, Bezahlung Bar Franken/Euro,
    Fotos in zwei Feldern (Vorher / Nachher) und sofort hochladbar.
    Version 7: mehrere Duschen pro Einsatz (gleicher Rapport) oder eigener Rapport pro Dusche.
-   Version 8: beim Update immer frisch vom Server laden (nicht aus dem Browser-Cache). */
-const VERSION = 'rapport-ac-8';
-const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg',
+   Version 8: beim Update immer frisch vom Server laden (nicht aus dem Browser-Cache).
+   Version 9: zweiter Navigationsknopf für Apple Karten. */
+const VERSION = 'rapport-ac-9';
+const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg', './apple-maps.svg',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
 

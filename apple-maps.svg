@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <!-- Knopf "In Apple Karten öffnen": Stadtplan mit Route und Navigationspfeil -->
+  <defs>
+    <clipPath id="r"><rect x="1" y="1" width="46" height="46" rx="11"/></clipPath>
+    <linearGradient id="rt" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#1A6FE8"/>
+      <stop offset="1" stop-color="#4DA3FF"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#r)">
+    <rect width="48" height="48" fill="#F4F1E9"/>
+    <!-- Park und See -->
+    <path d="M0 0h21L9 25 0 29Z" fill="#BDE3A6"/>
+    <path d="M48 31v17H24c7-4 13-11 24-17Z" fill="#AFD8F7"/>
+    <!-- Strassen -->
+    <path d="M-2 34 50 14" stroke="#fff" stroke-width="6.5"/>
+    <path d="M-2 34 50 14" stroke="#F6C843" stroke-width="2"/>
+    <path d="M16-2 29 50" stroke="#fff" stroke-width="4.5"/>
+    <path d="M-2 12 20 20" stroke="#fff" stroke-width="3"/>
+    <!-- Route -->
+    <path d="M5 45C13 38 19 33 22 25S30 12 41 7" stroke="url(#rt)" stroke-width="3.4" fill="none" stroke-linecap="round"/>
+    <circle cx="5" cy="45" r="2.6" fill="#1A6FE8" stroke="#fff" stroke-width="1.2"/>
+    <!-- Navigationspfeil -->
+    <circle cx="32" cy="31" r="9" fill="#000" opacity=".12"/>
+    <circle cx="32" cy="30.4" r="8.6" fill="#fff"/>
+    <path d="M37.2 25.4 26.3 29.9 31 31.6 32.6 36.3Z" fill="#1A73E8" stroke="#1A73E8" stroke-width=".8" stroke-linejoin="round"/>
+  </g>
+  <rect x="1" y="1" width="46" height="46" rx="11" fill="none" stroke="#D8D2C2"/>
+</svg>

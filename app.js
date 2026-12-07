@@ -325,8 +325,12 @@ return`<button class="card ${done?'done':''}" data-act="open" data-id="${esc(o.i
 
 /* ---------- Ansicht: Einsatz ---------- */
 const kv=(k,v)=>v?`<div class="kv"><span>${k}</span><div>${v}</div></div>`:'';
-/* Adresse zweizeilig (Strasse / PLZ Ort) mit Knopf für die Navigation in Google Maps */
-const adrHtml=a=>a.length?`<div class="adr"><span>${a.map(esc).join('<br>')}</span><a class="nav" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(a.join(', '))}" target="_blank" rel="noopener" title="In Google Maps öffnen" aria-label="Navigation in Google Maps starten"><img src="maps.svg" alt=""></a></div>`:'';
+/* Adresse zweizeilig (Strasse / PLZ Ort) mit zwei Knöpfen für die Navigation: Google Maps und Apple Karten.
+   Bei Schweizer PLZ (4 Ziffern) wird ", Schweiz" angehängt, damit die Karten die richtige Adresse finden. */
+const adrHtml=a=>{if(!a.length)return'';const s=a.join(', '),q=encodeURIComponent(/\b\d{4}\b/.test(s)&&!/schweiz|suisse|svizzera|switzerland/i.test(s)?s+', Schweiz':s);
+return`<div class="adr"><span>${a.map(esc).join('<br>')}</span><span class="navs">
+<a class="nav" href="https://www.google.com/maps/dir/?api=1&destination=${q}" target="_blank" rel="noopener" title="In Google Maps öffnen" aria-label="Navigation mit Google Maps"><img src="maps.svg" alt=""></a>
+<a class="nav" href="https://maps.apple.com/?daddr=${q}&dirflg=d" target="_blank" rel="noopener" title="In Apple Karten öffnen" aria-label="Navigation mit Apple Karten"><img src="apple-maps.svg" alt=""></a></span></div>`};
 const inp=(f,lbl,v,attr='')=>`<label>${lbl}<input data-f="${f}" value="${esc(v)}" ${attr}></label>`;
 function tabEinsatz(o){
 if(edit)return`<div class="form">
