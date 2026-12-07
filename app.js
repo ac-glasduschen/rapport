@@ -439,14 +439,13 @@ const all=ivs(o),last=all[all.length-1],run=!!(last.von&&!last.bis);
 const plan=o.zeitVon?`<p class="plan">Geplant: <b>${esc(o.zeitVon)}${o.zeitBis?'–'+esc(o.zeitBis):''}</b>${o.zeitBis?' · Dauer '+esc(durTxt(o.zeitVon,o.zeitBis))+' h':''}</p>`:'';
 const timer=!a.ankunft?`<button class="btn big" data-act="tStart">${IC.play} Arbeit starten</button>`
 :run?`<div class="run"><span>Arbeit läuft seit <b id="run">${runTxt(o)}</b> h</span><button class="btn big red" data-act="tStop">${IC.stop} Arbeit beenden</button></div>`
-:`<button class="btn big ghost" data-act="tStart">${IC.play} Nach Unterbruch weiterarbeiten</button>`;
+:`<div class="run done"><span>✓ Arbeit beendet</span><button class="btn ghost" data-act="tResume">${IC.play} Weiterarbeiten</button></div>`;   // keine weiteren Arbeitszeiten mehr: Weiterarbeiten setzt nur "Fertig" zurück
 return`<h2>Arbeitszeit</h2>${plan}<div class="timer">${timer}</div>
 <div class="times"><div class="tbox"><label for="t1">Ankunft beim Kunden</label>${tin('aufwand.ankunft',a.ankunft,'t1')}</div>
 <div class="tbox"><label for="t2">${a.weitere.length?'Ende Zeit 1':'Fertig (Rapport)'}</label>${tin('aufwand.ende',a.ende,'t2')}</div></div>
 ${a.weitere.length?`<p class="note">Zeit 1: <span class="zw" data-zw="0">${zwTxt(all[0])}</span></p>`:''}
 ${a.weitere.map((w,i)=>`<div class="tbox ivl"><div class="ivh"><b>Zeit ${i+2}</b><span class="zw" data-zw="${i+1}">${zwTxt(w)}</span><span class="grow"></span><button class="del" data-act="delRow" data-f="aufwand.weitere" data-v="${i}" aria-label="Zeit ${i+2} löschen">${IC.x}</button></div>
 <div class="ivr"><div><span class="il">Start</span>${tin(`aufwand.weitere.${i}.von`,w.von,'tv'+i)}</div><div><span class="il">Ende</span>${tin(`aufwand.weitere.${i}.bis`,w.bis,'tb'+i)}</div></div></div>`).join('')}
-<button class="add" data-act="addZeit">+ Weitere Arbeitszeit (nach Unterbruch)</button>
 <div class="total" id="total">${totalHtml(c)}</div>`}
 const totalHtml=c=>`<div><span>Arbeitszeit total</span><b>${hf(c.arbH)}</b></div>`;
 function updAufwand(o){const t=$('#total');if(t)t.innerHTML=totalHtml(calc(o));const all=ivs(o);document.querySelectorAll('[data-zw]').forEach(el=>{el.textContent=zwTxt(all[+el.dataset.zw])})}
@@ -649,6 +648,7 @@ case'delRow':getPath(o,b.dataset.f).splice(+v,1);save(o);render();break;
 case'tStart':{const a2=o.aufwand;if(!a2.ankunft)a2.ankunft=nowHM();else a2.weitere.push({von:nowHM(),bis:''});save(o);render();break}
 case'tStop':{const a2=o.aufwand,w=a2.weitere;if(w.length)w[w.length-1].bis=nowHM();else a2.ende=nowHM();save(o);render();break}
 case'addZeit':o.aufwand.weitere.push({von:'',bis:''});save(o);render();break;
+case'tResume':{const a2=o.aufwand,w=a2.weitere;if(w.length)w[w.length-1].bis='';else a2.ende='';save(o);render();break}
 case'folge':{const i=o.folge.indexOf(v);if(i<0)o.folge.push(v);else o.folge.splice(i,1);save(o);render();break}
 case'aktenReload':delete akten[o.id];render();break;
 case'sendPdf':{const m=mailTo(o);try{navigator.clipboard&&navigator.clipboard.writeText(m).catch(()=>{})}catch(_){}toast('E-Mail-Adresse kopiert: '+m);sharePdf(o);break}

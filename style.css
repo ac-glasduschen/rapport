@@ -130,6 +130,8 @@ fieldset:disabled{opacity:.75}
 .run span{flex:1 1 220px;font-size:18px}
 .run b{font-size:30px;font-variant-numeric:tabular-nums;color:var(--wine2)}
 .run .btn{flex:0 1 260px}
+.run.done{border-color:#4FA27A;background:light-dark(#e8f5ee,#16302a)}
+.run.done span{font-weight:600;color:light-dark(#1f7a4d,#8fd6b0)}
 .ivl{margin-top:16px}
 .ivh{display:flex;align-items:center;gap:12px;margin-bottom:8px;font-size:17px}
 .ivr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
