@@ -201,6 +201,20 @@ fieldset:disabled{opacity:.75}
 .ph .del:hover{background:rgba(0,0,0,.75);color:#fff}
 .okb{position:absolute;left:6px;bottom:6px;background:rgba(31,122,77,.92);color:#fff;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px}
 .okb.w{background:rgba(14,95,134,.88)}
+/* Videos: Foto und Video nebeneinander (Symbol über dem Text), Galerie darunter */
+.fbtn{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fbtn .btn{white-space:nowrap;font-size:16px;padding:6px 10px}
+.fbtn .btn:not(.ghost){flex-direction:column;gap:3px;min-height:72px}
+.fbtn .btn.ghost{grid-column:1/-1;min-height:50px}
+.vplay{position:relative;display:block;width:100%;padding:0;border:0;background:#0b1418;cursor:pointer}
+.vplay video{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;pointer-events:none}
+.vplay svg{position:absolute;left:50%;top:50%;width:54px;height:54px;transform:translate(-50%,-50%)}
+.vtag{position:absolute;left:6px;top:6px;display:flex;align-items:center;gap:5px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px}
+.vtag svg{width:15px;height:15px}
+.vmiss{display:none}
+.ph.miss .vmiss{display:flex;position:absolute;inset:0;align-items:center;justify-content:center;text-align:center;padding:10px;color:#cfe3ea;font-size:13px}
+.ph.miss .vplay svg{display:none}
+.vbig{width:100%;max-height:72vh;border-radius:12px;background:#000;display:block}
 @media(max-width:700px){.fcols{grid-template-columns:minmax(0,1fr)}}
 .picks label{display:inline-flex}
 .picks input{display:none}
