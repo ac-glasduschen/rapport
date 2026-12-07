@@ -6,7 +6,8 @@
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CFG=Object.assign({clientId:'',authority:'https://login.microsoftonline.com/common',kundenPfad:'KUNDEN ORDNER',appPfad:'Rapport-App'},window.RAPPORT_CONFIG||{});
-const ARTEN=[['Ausmass','Ausm'],['Service','Serv'],['Montage','Mont'],['Montage mit Demontage','M+D'],['Abholung','Abh'],['Erweiterung','Erw'],['Lieferung','Lief']];
+/* Auftragsarten: [Name, Anzeige im Feld links in der Liste – ganze Wörter, \n = neue Zeile] */
+const ARTEN=[['Ausmass','Ausmass'],['Service','Service'],['Montage','Montage'],['Montage mit Demontage','Montage\nDemontage'],['Abholung','Abholung'],['Bringen','Bringen'],['Erweiterung','Erweiterung']];
 const LOES=['Eckdusche','Nische','Runddusche','Seitenwand alleinstehend','Badewannenabtrennung','U-Lösung'];
 const ZAHL=['Twint','Bar Franken','Bar Euro','Rechnung'];
 /* Dienstleistungs-Codes wie in der Hersteller-App; die Bezeichnung lässt sich in der Zeile anpassen */
@@ -65,7 +66,8 @@ const folderName=o=>{const k=o.kunde;return[clean(`${k.name} ${k.vorname}`),clea
 const sfx=o=>(o.art==='Abholung'?' Abholung':'')+(o.teil?' '+o.teil:'');   // Abholung, Montage und eigene Rapporte pro Dusche dürfen sich nicht überschreiben
 const pdfName=o=>`Rapport ${o.datum||iso(new Date())} ${nameVn(o)}${sfx(o)}.pdf`;
 const stable=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.keys(x).sort().reduce((a,k2)=>(a[k2]=x[k2],a),{}):x);
-const short=a=>(ARTEN.find(x=>x[0]===a)||[a,(a||'–').slice(0,4)])[1];
+const short=a=>(ARTEN.find(x=>x[0]===a)||[a,a||'–'])[1];
+const kindHtml=a=>esc(short(a)).replace(/\n/g,'<br>');
 const nrm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
 function blank(){return{id:'e'+Date.now().toString(36),nr:'',datum:iso(new Date()),zeitVon:'',zeitBis:'',art:'Service',status:'offen',
 kunde:{name:'',vorname:'',strasse:'',plz:'',ort:'',tel:'',email:''},kontakt:'',kontaktTel:'',standort:'',auftragsnr:'',meldungsnr:'',abnr:'',hersteller:'',modell:'',materialTyp:'',materialort:'',abholDatum:'',beschreibung:'',anweisungen:'',
@@ -84,6 +86,7 @@ o.duschen=(Array.isArray(o.duschen)?o.duschen:[]).map(u=>{const x=Object.assign(
 for(const k in b)if(typeof b[k]==='string'&&o[k]==null)o[k]='';
 for(const k of Object.keys(o.kunde))o.kunde[k]=o.kunde[k]==null?'':String(o.kunde[k]);
 if(o.bezahlung==='Bar')o.bezahlung='Bar Franken';
+if(o.art==='Lieferung')o.art='Bringen';
 if(!o.materialTyp&&o.materialort&&o.art!=='Abholung')o.materialTyp=/kunde|vor ort/i.test(o.materialort)?'Kunde':/lager/i.test(o.materialort)?'Lager':'Fachmarkt';
 return o}
 /* Materialstandort: noch offen / beim Kunden / Abholung beim Fachmarkt / im eigenen Lager */
@@ -318,7 +321,7 @@ ${Object.keys(L.orders).some(id=>id.startsWith('demo-'))?'<p class="sample">Eins
 <button class="fab" data-act="new">+ Neuer Einsatz</button>`}
 function card(o){const done=o.status==='abgeschlossen';const adr=[o.kunde.strasse,clean(`${o.kunde.plz} ${o.kunde.ort}`)].filter(Boolean).join(', ');
 const wait=(outSum[o.id]||[]).length,fl=o.folge.filter(x=>x!=='Erledigt');
-return`<button class="card ${done?'done':''}" data-act="open" data-id="${esc(o.id)}"><span class="kind">${esc(short(o.art))}</span>
+return`<button class="card ${done?'done':''}" data-act="open" data-id="${esc(o.id)}"><span class="kind">${kindHtml(o.art)}</span>
 <span class="mid"><span class="meta">${esc(o.nr||'ohne Nr.')}${o.teil?' · '+esc(o.teil):o.duschen.length?' · '+(o.duschen.length+1)+' Duschen':''}${o.meldungsnr?' · M: '+esc(o.meldungsnr):o.auftragsnr?' · Auftr. '+esc(o.auftragsnr):''}${o.hersteller?' · '+esc(o.hersteller):''}</span><b>${esc(nameVn(o))}</b>
 <span class="desc">${esc(o.beschreibung||o.modell||'')}</span><span class="ort">${esc(adr)}</span>${done?`<span class="ok">✓ abgeschlossen${o.abgeschlossen&&!o.abgeschlossen.mitUnterschrift?' (ohne Unterschrift)':''}${wait?' · Ablage ausstehend':o.ablage&&o.ablage.status==='fertig'?' · in OneDrive':''}${fl.length?`<span class="todo"> · Noch offen: ${esc(fl.join(', '))}</span>`:''}</span>`:''}<span class="dur">${durTxt(o.zeitVon,o.zeitBis)}</span></span>
 <span class="time"><span>${esc(o.zeitVon||'–:–')}</span><i></i><span>${esc(o.zeitBis||'')}</span></span></button>`}
@@ -374,7 +377,7 @@ const s1=nrm(a.kunde.strasse).split(' ')[0],s2=nrm(b.kunde.strasse).split(' ')[0
 const akten={};
 const ext=n=>{const i=String(n).lastIndexOf('.');return i>0?n.slice(i+1).toUpperCase().slice(0,4):'Datei'};
 function tabVerlauf(o){const same=Object.values(L.orders).filter(x=>x.id!==o.id&&sameKunde(x,o)).sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
-return`<h2>Frühere Einsätze bei diesem Kunden</h2>${same.length?`<div class="hist">${same.map(x=>`<button class="hrow" data-act="open" data-id="${esc(x.id)}"><span class="kind">${esc(short(x.art))}</span><span class="hm"><span><b>${esc(dShort(x.datum)||'ohne Datum')}</b> · ${esc(x.art)}${x.nr?' · '+esc(x.nr):''}${x.status==='abgeschlossen'?' · <span class="okc">✓ abgeschlossen</span>':''}</span><span class="mut">${esc(String(x.taetigkeiten||x.beschreibung||'').replace(/\s+/g,' ').slice(0,160))}</span></span></button>`).join('')}</div>`:'<p class="mut">Keine früheren Einsätze in der App.</p>'}
+return`<h2>Frühere Einsätze bei diesem Kunden</h2>${same.length?`<div class="hist">${same.map(x=>`<button class="hrow" data-act="open" data-id="${esc(x.id)}"><span class="kind">${kindHtml(x.art)}</span><span class="hm"><span><b>${esc(dShort(x.datum)||'ohne Datum')}</b> · ${esc(x.art)}${x.nr?' · '+esc(x.nr):''}${x.status==='abgeschlossen'?' · <span class="okc">✓ abgeschlossen</span>':''}</span><span class="mut">${esc(String(x.taetigkeiten||x.beschreibung||'').replace(/\s+/g,' ').slice(0,160))}</span></span></button>`).join('')}</div>`:'<p class="mut">Keine früheren Einsätze in der App.</p>'}
 <h2>Kundenordner in OneDrive</h2><div id="akten">${aktenHtml(o)}</div>`}
 function aktenHtml(o){if(auth!=='ok')return'<p class="mut">Sichtbar, sobald Sie mit Microsoft angemeldet sind.</p>';
 if(!online())return'<p class="mut">Offline – der Kundenordner ist nur mit Internet sichtbar.</p>';

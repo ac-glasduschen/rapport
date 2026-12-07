@@ -61,9 +61,9 @@ main{padding-block:18px 120px}
 .chip[aria-pressed=true]{border-color:var(--wine2);color:var(--wine2);font-weight:600;background:light-dark(#e6f4f9,#16303b)}
 .grp{margin:24px 0 10px;font:400 18px Marcellus,Georgia,serif;color:var(--wine2)}
 .grp.late{color:#c0392b}
-.card{display:grid;grid-template-columns:76px minmax(0,1fr) 104px;width:100%;border:1px solid var(--line);padding:0;margin:0 0 12px;background:var(--card);text-align:left;min-height:112px;border-radius:18px;overflow:hidden;box-shadow:var(--shadow);transition:transform .15s,box-shadow .15s}
+.card{display:grid;grid-template-columns:122px minmax(0,1fr) 104px;width:100%;border:1px solid var(--line);padding:0;margin:0 0 12px;background:var(--card);text-align:left;min-height:112px;border-radius:18px;overflow:hidden;box-shadow:var(--shadow);transition:transform .15s,box-shadow .15s}
 .card:hover{transform:translateY(-1px);box-shadow:0 6px 20px rgba(14,95,134,.16)}
-.card .kind{background:var(--char);color:#fff;display:grid;place-items:center;font:400 20px Marcellus,Georgia,serif;letter-spacing:.02em}
+.card .kind{background:var(--char);color:#fff;display:grid;place-items:center;text-align:center;padding:0 6px;font:400 17px/1.3 Marcellus,Georgia,serif;letter-spacing:.01em}
 .card .mid{padding:10px 14px;display:grid;gap:1px;align-content:center;position:relative}
 .card .meta{font-size:15px;color:var(--mut);font-variant-numeric:tabular-nums}
 .card b{font-size:22px;font-weight:600;line-height:1.2}
@@ -139,8 +139,8 @@ fieldset:disabled{opacity:.75}
 .pick h3{margin:12px 4px 2px;font:600 13px "Source Sans 3",system-ui,sans-serif;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
 .pick code{font:600 14px ui-monospace,Menlo,Consolas,monospace;color:var(--wine2);flex:0 0 11em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hist{display:grid;gap:10px}
-.hrow{display:grid;grid-template-columns:64px minmax(0,1fr);width:100%;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:14px;overflow:hidden;padding:0;min-height:72px;box-shadow:var(--shadow)}
-.hrow .kind{background:var(--char);color:#fff;display:grid;place-items:center;font:400 17px Marcellus,Georgia,serif}
+.hrow{display:grid;grid-template-columns:108px minmax(0,1fr);width:100%;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:14px;overflow:hidden;padding:0;min-height:72px;box-shadow:var(--shadow)}
+.hrow .kind{background:var(--char);color:#fff;display:grid;place-items:center;text-align:center;padding:0 6px;font:400 15px/1.3 Marcellus,Georgia,serif}
 .hrow .hm{padding:10px 14px;display:grid;gap:2px;align-content:center}
 .hrow .mut{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .okc{color:var(--ok);font-weight:600}
@@ -225,5 +225,5 @@ fieldset:disabled{opacity:.75}
 .sample{font-size:13px;color:var(--mut);margin-top:24px}
 @media(max-width:900px){.lh,.li{grid-template-columns:110px minmax(0,1fr) 64px 76px 44px}.times.t3{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.info,.form,.times,.times.t3,.ivr{grid-template-columns:minmax(0,1fr)}.kv{grid-template-columns:136px minmax(0,1fr)}.lh,.li{grid-template-columns:76px minmax(0,1fr) 56px 64px 40px;gap:6px}.lines.d .lh,.lines.d .li{grid-template-columns:minmax(0,1fr) 64px 40px}.pick code{flex-basis:7.5em}}
-@media(max-width:520px){.logo{height:46px}.bar{min-height:64px}.card{grid-template-columns:56px minmax(0,1fr) 78px}.card .kind{font-size:16px}.card .time{font-size:17px}.card b{font-size:19px}.bar h1{font-size:21px}.tools{grid-template-columns:minmax(0,1fr)}.total{grid-template-columns:minmax(0,1fr)}.total div+div{border-left:0;border-top:1px solid rgba(255,255,255,.25)}.sync span{display:none}}
+@media(max-width:520px){.logo{height:46px}.bar{min-height:64px}.card{grid-template-columns:92px minmax(0,1fr) 78px}.card .kind{font-size:13px}.card .time{font-size:17px}.card b{font-size:19px}.bar h1{font-size:21px}.tools{grid-template-columns:minmax(0,1fr)}.total{grid-template-columns:minmax(0,1fr)}.total div+div{border-left:0;border-top:1px solid rgba(255,255,255,.25)}.sync span{display:none}}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
