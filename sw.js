@@ -10,8 +10,11 @@
    Version 13: Nummern wie im Duschservice-PDF: Debitor-Bestell-Nr., Bestelldaten, Vg.-Nr. Ware.
    Version 14: Handy-Ansicht: Adresse über den Karten-Knöpfen statt daneben.
    Version 15: Aufwand ohne "Weitere Arbeitszeit"; nach "Arbeit beenden" nur noch "Weiterarbeiten".
-   Version 16: Lösungen neu sortiert: Eckdusche, Runddusche, U-Lösung, Nische, Seitenwand, Badewannenabtrennung. */
-const VERSION = 'rapport-ac-16';
+   Version 16: Lösungen neu sortiert: Eckdusche, Runddusche, U-Lösung, Nische, Seitenwand, Badewannenabtrennung.
+   Version 17: Duschen als Karteikarten (auch eigene Rapporte), Name der Dusche immer bearbeitbar, Dusche 2 löschen;
+   bei "Fehlermeldung Hersteller" Feld "was muss noch getan werden";
+   Unterschrift übernehmen / löschen; Abholung ohne Unterschrift, Arbeitszeit und Tätigkeiten. */
+const VERSION = 'rapport-ac-17';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg', './apple-maps.svg',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];

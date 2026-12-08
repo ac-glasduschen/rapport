@@ -16,6 +16,7 @@ const CODES=[['ABHOLUNG','Abholung'],['AUSMASS','Ausmass'],['SCHADENAUFNAHME','S
 ['MONTAGE SWA','Montage Seitenwand alleinstehend'],['MONTAGE SONDER','Montage Sonderlösung'],['MONTAGE RENO','Montage Reno'],['DEMONTAGE ECK','Demontage Eckdusche'],['DEMONTAGE NISCH','Demontage Nische']];
 const EINH=['Stk','m','m²','Set','Pack','Tube','h','Pauschal'];
 const FOLGE=['Erledigt','Neuer Termin','Offerte','Bestellung','Lieferung','Fehlermeldung Hersteller'];
+const FEHLER='Fehlermeldung Hersteller';   // bei dieser Wahl öffnet sich das Feld "was muss noch getan werden" (nochTun)
 const DIENST=['Abholung im Baumarkt','Silikonfugen ersetzen','Silikonfugen neu (ohne Ersetzen)','Dichtungen ersetzen','Rollen ersetzen','Montage','Demontage','Entsorgung','Elysion Wasserfilter installieren'];
 const GLAS=['ESG klar','ESG klar, eisenarm','ESG satiniert','ESG mit Beschichtung','VSG klar'];
 const DICKE=['6 mm','8 mm','10 mm','12 mm'];
@@ -75,7 +76,7 @@ function blank(){return{id:'e'+Date.now().toString(36),nr:'',datum:iso(new Date(
 kunde:{name:'',vorname:'',strasse:'',plz:'',ort:'',tel:'',email:''},kontakt:'',kontaktTel:'',standort:'',auftragsnr:'',meldungsnr:'',abnr:'',hersteller:'',modell:'',materialTyp:'',materialort:'',abholDatum:'',beschreibung:'',anweisungen:'',
 aufwand:{ankunft:'',ende:'',weitere:[],pause:'',anfahrt:'',rueckfahrt:''},material:[],dienst:[],loesung:'',bezahlung:'',glas:{art:'',dicke:'',masse:'',beschlaege:'',silikon:''},
 taetigkeiten:'',bemerkung:'',folge:[],fotos:[],unterschrift:null,abgeschlossen:null,ordner:'',ablage:null,
-dname:'',duschen:[],teil:'',teilVon:'',bestellnr:'',bestelldaten:'',vgnr:'',abhol:{name:'',strasse:'',plz:'',ort:'',tel:'',email:''}}}
+dname:'',duschen:[],teil:'',teilVon:'',nochTun:'',bestellnr:'',bestelldaten:'',vgnr:'',abhol:{name:'',strasse:'',plz:'',ort:'',tel:'',email:''}}}
 /* Weitere Duschen im gleichen Rapport: Dusche 1 = Felder des Einsatzes, Dusche 2… = o.duschen[] */
 const duBlank=()=>({name:'',loesung:'',taetigkeiten:'',material:[],dienst:[]});
 const duList=o=>{const off=o.teil?(parseInt(String(o.teil).replace(/\D/g,''),10)||1)-1:0;   // eigener Rapport "Dusche 2" zählt ab 2
@@ -312,7 +313,7 @@ function renderHeader(){
 const right=`<div class="sync" id="sync"><span></span><i></i></div>`;
 if(view==='list'){$('#hd').innerHTML=`<div class="wrap bar"><button class="ib" data-act="settings" aria-label="Einstellungen"><img class="logo" src="logo.png" alt="AC Corso Glas-Duschen"></button><h1>Einsätze</h1>${right}</div>`}
 else{const o=cur();const tabs=[['einsatz','Einsatz'],['verlauf','Verlauf'],['aufwand','Aufwand'],['arbeiten','Arbeiten'],['fotos',`Fotos (${o.fotos.length})`],['rapport','Rapport']];
-$('#hd').innerHTML=`<div class="wrap bar"><button class="ib" data-act="back" aria-label="Zurück">${IC.back}</button><h1>${esc(o.nr||'Neuer Einsatz')}<small>${esc(nameVn(o))}${o.teil?' · '+esc(o.teil):''}</small></h1>${right}</div>
+$('#hd').innerHTML=`<div class="wrap bar"><button class="ib" data-act="back" aria-label="Zurück">${IC.back}</button><h1>${esc(o.nr||'Neuer Einsatz')}<small>${esc(nameVn(o))}${o.teil?' · '+esc(o.teil)+(o.dname?' – '+esc(o.dname):''):''}</small></h1>${right}</div>
 <div class="wrap tabs" role="tablist">${tabs.map(([k,t])=>`<button role="tab" data-act="tab" data-v="${k}" aria-selected="${tab===k}">${esc(t)}</button>`).join('')}</div>`}
 setSync()}
 function bannerHtml(){const wait=Object.values(outSum).reduce((a,b)=>a+b.length,0);let h='';
@@ -344,7 +345,7 @@ ${Object.keys(L.orders).some(id=>id.startsWith('demo-'))?'<p class="sample">Eins
 function card(o){const done=o.status==='abgeschlossen';const adr=o.art==='Abholung'?[o.abhol.name,...abhAdr(o)].filter(Boolean).join(', '):[o.kunde.strasse,clean(`${o.kunde.plz} ${o.kunde.ort}`)].filter(Boolean).join(', ');
 const wait=(outSum[o.id]||[]).length,fl=o.folge.filter(x=>x!=='Erledigt');
 return`<button class="card ${done?'done':''}" data-act="open" data-id="${esc(o.id)}"><span class="kind">${kindHtml(o.art)}</span>
-<span class="mid"><span class="meta">${esc(o.nr||'ohne Nr.')}${o.teil?' · '+esc(o.teil):o.duschen.length?' · '+(o.duschen.length+1)+' Duschen':''}${o.meldungsnr?' · M: '+esc(o.meldungsnr):o.auftragsnr?' · Auftr. '+esc(o.auftragsnr):''}${o.hersteller?' · '+esc(o.hersteller):''}</span><b>${esc(nameVn(o))}</b>
+<span class="mid"><span class="meta">${esc(o.nr||'ohne Nr.')}${o.teil?' · '+esc(o.teil)+(o.dname?' – '+esc(o.dname):''):o.duschen.length?' · '+(o.duschen.length+1)+' Duschen':''}${o.meldungsnr?' · M: '+esc(o.meldungsnr):o.auftragsnr?' · Auftr. '+esc(o.auftragsnr):''}${o.hersteller?' · '+esc(o.hersteller):''}</span><b>${esc(nameVn(o))}</b>
 <span class="desc">${esc(o.beschreibung||o.modell||'')}</span><span class="ort">${esc(adr)}</span>${done?`<span class="ok">✓ abgeschlossen${o.abgeschlossen&&!o.abgeschlossen.mitUnterschrift?' (ohne Unterschrift)':''}${wait?' · Ablage ausstehend':o.ablage&&o.ablage.status==='fertig'?' · in OneDrive':''}${fl.length?`<span class="todo"> · Noch offen: ${esc(fl.join(', '))}</span>`:''}</span>`:''}<span class="dur">${durTxt(o.zeitVon,o.zeitBis)}</span></span>
 <span class="time"><span>${esc(o.zeitVon||'–:–')}</span><i></i><span>${esc(o.zeitBis||'')}</span></span></button>`}
 
@@ -481,12 +482,21 @@ if(!pickItems.length)h+=`<p class="mut">${q?'Nichts gefunden – oben als neue Z
 $('#clist').innerHTML=h};
 pickDraw=draw;$('#cq').addEventListener('input',draw);draw()}
 const duSel={};   // gewählte Dusche pro Einsatz (0 = Dusche 1)
+/* Duschen als Karteikarten: Duschen im gleichen Rapport und eigene Rapporte desselben Auftrags (teilVon) */
+const tNr=x=>parseInt(String(x.teil||'').replace(/\D/g,''),10)||1;
+const famOf=o=>{const base=o.teilVon||o.id;return Object.values(L.orders).filter(x=>x.id===base||x.teilVon===base).sort((a,b)=>tNr(a)-tNr(b))};
+/* Nummern "Dusche 1, 2, 3 …" nach Löschen oder Hinzufügen wieder lückenlos (abgeschlossene Rapporte bleiben wie sie sind) */
+function renumFam(base){if(!base)return;const fam=famOf(base);
+if(fam.length<2){if(base.teil&&base.status!=='abgeschlossen'){base.teil='';save(base)}return}
+let k=1;for(const x of fam){const t='Dusche '+k;if(x.teil!==t&&x.status!=='abgeschlossen'){x.teil=t;save(x)}k+=1+x.duschen.length}}
 function tabArbeiten(o){const n=o.duschen.length,i=Math.min(duSel[o.id]||0,n),p=i?`duschen.${i-1}.`:'',u=i?o.duschen[i-1]:o;
-const tabs=`<div class="dtabs">${duList(o).map((x,j)=>`<button class="dtab" data-act="duSel" data-v="${j}" aria-pressed="${j===i}">${esc(x.label)}</button>`).join('')}<button class="dtab add2" data-act="duAdd">+ Weitere Dusche</button></div>`;
+const fam=famOf(o),eigen=fam.length>1;
+const tabs=`<div class="dtabs">${fam.flatMap(x=>duList(x).map((d,j)=>{const me=x.id===o.id;
+return`<button class="dtab" data-act="${me?'duSel':'duGo'}" data-v="${me?j:esc(x.id)}" data-j="${j}" aria-pressed="${me&&j===i}"${me?'':' title="Eigener Rapport"'}>${esc(d.label)}${x.status==='abgeschlossen'?' ✓':''}</button>`})).join('')}<button class="dtab add2" data-act="duAdd">+ Weitere Dusche</button></div>`;
 const dn=duList(o)[i].nr;
-const head=n?`<div class="form dhead"><label>Bezeichnung Dusche ${dn}<input data-f="${i?p+'name':'dname'}" value="${esc(i?u.name:o.dname)}" placeholder="z. B. Bad OG, Gäste-WC" autocomplete="off"></label>
-<div class="row">${i?`<span class="grow"></span><button class="btn ghost" data-act="duDel" data-v="${i}">${IC.x} Dusche ${dn} entfernen</button>`:''}</div></div>`:'';
-return`${tabs}${head}<div class="dbody${n?' multi':''}">
+const head=`<div class="form dhead"><label>Name Dusche ${dn}<input data-f="${i?p+'name':'dname'}" value="${esc(i?u.name:o.dname)}" placeholder="z. B. 1. OG, 2. OG, Bad Eltern" autocomplete="off"></label>
+<div class="row">${eigen&&!i?'<span class="mut">Eigener Rapport</span>':''}<span class="grow"></span>${i?`<button class="btn ghost" data-act="duDel" data-v="${i}">${IC.x} Dusche ${dn} entfernen</button>`:o.teilVon?`<button class="btn ghost" data-act="duDelEigen">${IC.x} Dusche ${dn} löschen</button>`:''}</div></div>`;
+return`${tabs}${head}<div class="dbody${n||eigen?' multi':''}">
 <h2>Lösung</h2><div class="opts">${LOES.map(x=>`<button class="opt" data-act="pick" data-f="${p}loesung" data-v="${esc(x)}" aria-pressed="${u.loesung===x}">${SHAPE[x]}${esc(x)}</button>`).join('')}</div>
 <h2>Tätigkeiten <span class="mut" style="font:400 15px 'Source Sans 3',sans-serif">– steht im Rapport</span></h2><textarea data-f="${p}taetigkeiten" placeholder="Was wurde gemacht?" style="min-height:140px">${esc(u.taetigkeiten)}</textarea>
 <h2>Material</h2>${linesHtml(o,p+'material')}
@@ -513,62 +523,77 @@ function duAddModal(){modal(`<h2>Weitere Dusche</h2><p class="mut" style="margin
 <div class="dchoice"><button data-act="duNew" data-v="gleich"><b>Im gleichen Rapport</b><span>Alle Duschen stehen zusammen in einem Rapport – eine Arbeitszeit, eine Unterschrift.</span></button>
 <button data-act="duNew" data-v="eigen"><b>Als eigener Rapport</b><span>Neuer Einsatz mit den gleichen Kunden- und Auftragsdaten – eigene Arbeitszeit, Fotos, Unterschrift und eigenes PDF.</span></button></div>
 <div class="row" style="margin-top:14px"><span class="grow"></span><button class="btn ghost" data-act="close">Abbrechen</button></div>`)}
-function duCopy(o){const base=o.teilVon||o.id,sib=Object.values(L.orders).filter(x=>x.id===base||x.teilVon===base),k=sib.length+1,n=blank();
+/* Einsatz mit Fotos und Warteschlange entfernen (Datei in OneDrive wird beim nächsten Abgleich gelöscht) */
+async function dropOrder(o){for(const f of o.fotos)idb.del(f.id);for(const[k,x]of await idb.all('out'))if(x.oid===o.id)await idb.del(k,'out');
+delete L.orders[o.id];delete L.dirty[o.id];if(L.meta[o.id])L.gone[o.id]=1;persist();await refreshOutSum()}
+function duCopy(o){const base=o.teilVon||o.id,k=famOf(o).reduce((s,x)=>s+1+x.duschen.length,0)+1,n=blank();
 for(const f of['nr','datum','zeitVon','zeitBis','art','kontakt','kontaktTel','auftragsnr','meldungsnr','abnr','hersteller','materialTyp','materialort','abholDatum','beschreibung','anweisungen','ordner','ordnerNeu','bestellnr','bestelldaten','vgnr'])n[f]=o[f];
 n.kunde=Object.assign({},o.kunde);n.abhol=Object.assign({},o.abhol);n.id=base+'-d'+k;while(L.orders[n.id])n.id+='x';n.teil='Dusche '+k;n.teilVon=base;
 if(!o.teil&&o.status!=='abgeschlossen'){o.teil='Dusche 1';save(o)}
 save(n);return n}
-function missing(o){const m=[];const a=o.aufwand;if(!a.ankunft||!a.ende)m.push('Arbeitszeit (Ankunft und Fertig)');if(o.art==='Abholung')return m;
-const dl=duList(o);for(const u of dl){const sx=dl.length>1?` (Dusche ${u.nr})`:'';if(!String(u.taetigkeiten||'').trim())m.push('Tätigkeiten'+sx);if(!u.loesung)m.push('Lösung'+sx)}if(!o.bezahlung)m.push('Bezahlung');if(o.art==='Ausmass'){if(!o.fotos.some(f=>f.typ==='vorher'&&!f.vid))m.push('Vorher-Foto')}else if(!o.fotos.some(f=>f.typ==='nachher'&&!f.vid))m.push('Nachher-Foto');if(!o.kunde.name)m.push('Kundenname');return m}
+function missing(o){const m=[];const a=o.aufwand;if(o.art==='Abholung')return m;   // Abholung ist pauschal: keine Pflichtfelder
+if(!a.ankunft||!a.ende)m.push('Arbeitszeit (Ankunft und Fertig)');
+const dl=duList(o);for(const u of dl){const sx=dl.length>1?` (Dusche ${u.nr})`:'';if(!String(u.taetigkeiten||'').trim())m.push('Tätigkeiten'+sx);if(!u.loesung)m.push('Lösung'+sx)}if(!o.bezahlung)m.push('Bezahlung');
+if(o.folge.includes(FEHLER)&&!String(o.nochTun||'').trim())m.push('Anmerkung zur Fehlermeldung');if(o.art==='Ausmass'){if(!o.fotos.some(f=>f.typ==='vorher'&&!f.vid))m.push('Vorher-Foto')}else if(!o.fotos.some(f=>f.typ==='nachher'&&!f.vid))m.push('Nachher-Foto');if(!o.kunde.name)m.push('Kundenname');return m}
 function folderBox(o){const f=o.ordner;const shown=f?f.split('/').slice(-2).join(' / '):'';
 return`<div class="mut">Ablage in OneDrive</div><div class="folder"><code id="fold">${f?esc(shown):(auth==='ok'?'wird gesucht…':esc(L.cfg.kundenPfad+' / '+folderName(o)))}</code>${auth==='ok'?'<button class="btn plain" data-act="pickFolder">Ordner ändern</button>':''}</div>`}
-function tabRapport(o){const c=calc(o),done=o.status==='abgeschlossen',miss=missing(o);
+function tabRapport(o){const c=calc(o),done=o.status==='abgeschlossen',miss=missing(o),isAb=o.art==='Abholung';
 const sum=`<div class="sum">${o.art==='Abholung'?kv('Abholort',[o.abhol.name,abhAdr(o).join(', ')].filter(Boolean).map(esc).join('<br>')):kv('Kunde',esc(full(o))+(o.kunde.strasse?'<br>'+esc(o.kunde.strasse)+', '+esc(clean(o.kunde.plz+' '+o.kunde.ort)):''))}
 ${kv('Auftrag',esc(o.art)+(o.teil?' · '+esc(o.teil):'')+(o.modell?' · '+esc(o.modell):''))}
-${kv('Arbeitszeit',esc(ivs(o).filter(iv=>iv.von).map(iv=>iv.von+'–'+(iv.bis||'…')).join(', '))+(o.aufwand.ankunft?' · ':'')+hf(c.arbH))}
-${duList(o).map((u,j,all)=>(all.length>1?`<h3 class="dsum">${esc(u.label)}</h3>`:'')+kv('Lösung',esc(u.loesung))+kv('Tätigkeiten','<span class="txt">'+esc(u.taetigkeiten)+'</span>')
+${isAb?'':kv('Arbeitszeit',esc(ivs(o).filter(iv=>iv.von).map(iv=>iv.von+'–'+(iv.bis||'…')).join(', '))+(o.aufwand.ankunft?' · ':'')+hf(c.arbH))}
+${duList(o).map((u,j,all)=>(all.length>1?`<h3 class="dsum">${esc(u.label)}</h3>`:kv('Dusche',esc(u.name)))+kv('Lösung',esc(u.loesung))+kv('Tätigkeiten',u.taetigkeiten?'<span class="txt">'+esc(u.taetigkeiten)+'</span>':'')
 +kv('Material',u.material.filter(m=>m.bez||m.nr).map(m=>`${esc(m.menge||1)} ${esc(m.einheit||'×')} ${esc(m.bez)}${m.nr?' ('+esc(m.nr)+')':''}`).join('<br>'))
 +kv('Dienstleistungen',u.dienst.filter(m=>m.bez||m.code).map(m=>`${esc(m.menge||1)} × ${esc(m.bez||m.code)}`).join('<br>'))).join('')}
 ${kv('Bezahlung',esc(o.bezahlung))}${kv('Techniker',esc(L.firma.techniker))}${kv('Fotos',o.fotos.length?`${o.fotos.filter(f=>f.typ==='vorher'&&!f.vid).length} vorher, ${o.fotos.filter(f=>f.typ==='nachher'&&!f.vid).length} nachher${nVid(o)?' · '+nVid(o)+(nVid(o)===1?' Video':' Videos'):''}`:'')}
-${done?kv('Weiteres Vorgehen',esc(o.folge.join(', '))):''}${done&&o.unterschrift&&o.unterschrift.bemerkung?kv('Bemerkung Kunde','<span class="txt">'+esc(o.unterschrift.bemerkung)+'</span>'):''}</div>`;
+${done?kv('Weiteres Vorgehen',esc(o.folge.join(', ')))+(o.folge.includes(FEHLER)&&o.nochTun?kv('Anmerkung zur Fehlermeldung','<span class="txt">'+esc(o.nochTun)+'</span>'):''):''}${done&&o.unterschrift&&o.unterschrift.bemerkung?kv(isAb?'Bemerkung':'Bemerkung Kunde','<span class="txt">'+esc(o.unterschrift.bemerkung)+'</span>'):''}</div>`;
 if(done){const ab=o.abgeschlossen||{};const zt=ab.zeit?new Date(ab.zeit):null;const wait=outSum[o.id]||[];const a=o.ablage;
 const st=!a?'<p class="mut">Noch nicht abgelegt.</p>':wait.length?`<div class="upl">${wait.map(x=>`<div><i></i>${esc(x)}</div>`).join('')}</div><p class="note">${auth!=='ok'?'Wartet auf die Microsoft-Anmeldung.':!online()?'Wartet auf Internet – wird automatisch hochgeladen.':'Wird hochgeladen…'}</p>`
 :`<div class="upl"><div class="ok"><i></i>${a.n} ${a.n===1?'Datei':'Dateien'} in OneDrive abgelegt${a.fertig?', '+dShort(iso(new Date(a.fertig))):''}</div></div>`;
-return`<div class="donebox"><h2>✓ Rapport abgeschlossen</h2><p style="margin:0 0 8px">${zt?`Am ${dShort(iso(zt))} um ${pad(zt.getHours())}:${pad(zt.getMinutes())}, `:''}${ab.mitUnterschrift?'mit Unterschrift':'ohne Unterschrift'}.</p>
+return`<div class="donebox"><h2>✓ Rapport abgeschlossen</h2><p style="margin:0 0 8px">${zt?`Am ${dShort(iso(zt))} um ${pad(zt.getHours())}:${pad(zt.getMinutes())}`:''}${isAb?'':(zt?', ':'')+(ab.mitUnterschrift?'mit Unterschrift':'ohne Unterschrift')}.</p>
 ${folderBox(o)}<div class="mut">Dateiname</div><p style="margin:2px 0 10px;font-weight:600">${esc(pdfName(o))}</p>${st}
 <div class="row" style="margin-top:10px"><button class="btn big" data-act="reablage">${IC.cloud} ${a?'Erneut in OneDrive ablegen':'In OneDrive ablegen'}</button><button class="btn big ghost" data-act="sharePdf">${IC.doc} PDF teilen / ansehen</button></div>
-${mailTo(o)?`<div class="row" style="margin-top:10px"><button class="btn big plain" data-act="sendPdf">${IC.mail} PDF an Kunde senden</button></div><p class="note">An ${esc(mailTo(o))}. Die Adresse wird kopiert: im Teilen-Menü „Mail“ wählen und ins Feld „An“ einfügen.</p>`:''}</div>
+${mailTo(o)&&!isAb?`<div class="row" style="margin-top:10px"><button class="btn big plain" data-act="sendPdf">${IC.mail} PDF an Kunde senden</button></div><p class="note">An ${esc(mailTo(o))}. Die Adresse wird kopiert: im Teilen-Menü „Mail“ wählen und ins Feld „An“ einfügen.</p>`:''}</div>
 ${o.unterschrift&&o.unterschrift.png?`<h2>Unterschrift</h2><img class="sigimg" src="${esc(o.unterschrift.png)}" alt="Unterschrift"><p class="mut">${esc(o.unterschrift.name)}</p>`:''}
 <h2>Zusammenfassung</h2>${sum}
 <div class="row" style="margin-top:22px"><button class="btn ghost" data-act="reopen">Rapport wieder öffnen</button></div>`}
 return`<h2>Zusammenfassung</h2>${sum}
 ${miss.length?`<div class="warn"><b>Noch nicht ausgefüllt:</b><ul>${miss.map(x=>`<li>${x}</li>`).join('')}</ul></div>`:''}
 <h2>Weiteres Vorgehen</h2><div class="opts">${FOLGE.map(x=>`<button class="chip" data-act="folge" data-v="${esc(x)}" aria-pressed="${o.folge.includes(x)}">${esc(x)}</button>`).join('')}</div>
+${o.folge.includes(FEHLER)?`<div class="nochtun"><h3>Fehlermeldung Hersteller – was muss noch getan werden?</h3><textarea id="nochTun" data-f="nochTun" placeholder="z. B. Glas beschädigt geliefert, Ersatzglas beim Hersteller bestellt, Montage Seitenwand folgt" style="min-height:110px">${esc(o.nochTun)}</textarea></div>`:''}
 <p class="note">Für die Nachbearbeitung im Büro; steht auch im Rapport. Offene Punkte erscheinen in der Einsatzliste.</p>
 ${sigBox(o)}
 <h2>Abschliessen</h2>${folderBox(o)}<div class="row"><button class="btn big red" data-act="finish">${IC.pen} Abschliessen</button></div>
-<p class="note">Geht mit oder ohne Unterschrift. Danach wird das PDF erstellt und zusammen mit den Fotos im Kundenordner abgelegt.</p>`}
+<p class="note">${isAb?'Danach wird das PDF erstellt und zusammen mit den Fotos im Kundenordner abgelegt.':'Geht mit oder ohne Unterschrift. Danach wird das PDF erstellt und zusammen mit den Fotos im Kundenordner abgelegt.'}</p>`}
 /* ---------- Unterschrift direkt im Reiter Rapport (freiwillig) ---------- */
 const sigDraft={};   // Einsatz-ID -> {png,w,h,name,email,bemerkung}; bleibt beim Wechseln der Reiter erhalten
 const sd=o=>sigDraft[o.id]||(sigDraft[o.id]={});
+/* Abholung: keine Unterschrift, nur eine Bemerkung (Zusatzinfo) für den Rapport */
 function sigBox(o){const s=sd(o);
+if(o.art==='Abholung')return`<h2>Bemerkung <span class="mut" style="font:400 15px 'Source Sans 3',sans-serif">– optional, steht im Rapport</span></h2>
+<textarea data-sig="bemerkung" style="min-height:80px" placeholder="z. B. Ware vollständig abgeholt, Verpackung beschädigt">${esc(s.bemerkung||'')}</textarea>`;
 return`<h2>Unterschrift Kunde <span class="mut" style="font:400 15px 'Source Sans 3',sans-serif">– freiwillig</span></h2>
 <label>Bemerkung Kunde (optional)<textarea data-sig="bemerkung" style="min-height:64px">${esc(s.bemerkung||'')}</textarea></label>
 <p class="mut" style="margin:12px 0 0">Mit dem Finger oder Stift im weissen Feld unterschreiben. Leer lassen, wenn der Kunde nicht unterschreibt.</p>
-<canvas id="sig" aria-label="Unterschriftsfeld"></canvas>
-<div class="form"><label>Vorname und Name<input data-sig="name" value="${esc(s.name??full(o))}"></label><label>E-Mail für die Rapport-Kopie<input data-sig="email" type="email" autocomplete="off" value="${esc(s.email??o.kunde.email)}"></label></div>
-<div class="row" style="margin-top:10px"><button class="btn ghost" data-act="sigClear">Unterschrift löschen</button></div>`}
+<canvas id="sig" class="${s.ok?'ok':''}" aria-label="Unterschriftsfeld"></canvas>
+<div class="sigbar" id="sigbar">${sigBar(s)}</div>
+<div class="form" style="margin-top:12px"><label>Vorname und Name<input data-sig="name" value="${esc(s.name??full(o))}"></label><label>E-Mail für die Rapport-Kopie<input data-sig="email" type="email" autocomplete="off" value="${esc(s.email??o.kunde.email)}"></label></div>`}
+/* links: Unterschrift übernehmen (danach gesperrt), Mitte: löschen und neu unterschreiben */
+const sigBar=s=>`<span class="l">${s.ok?'<span class="sigok">✓ Unterschrift übernommen</span>':`<button class="btn" data-act="sigOk">✓ Unterschrift übernehmen</button>`}</span>
+<span class="m"><button class="btn ghost" data-act="sigClear">Unterschrift löschen</button></span><span></span>`;
+const sigRefresh=s=>{const b=$('#sigbar');if(b)b.innerHTML=sigBar(s);const c=$('#sig');if(c)c.classList.toggle('ok',!!s.ok)};
 function setupSig(o){const c=$('#sig');if(!c)return;const r=c.getBoundingClientRect();if(!r.width)return;const s=sd(o),k=window.devicePixelRatio||1;
 c.width=Math.round(r.width*k);c.height=Math.round(r.height*k);
 const g=c.getContext('2d');g.scale(k,k);g.lineCap='round';g.lineJoin='round';g.strokeStyle='#101828';g.fillStyle='#101828';g.lineWidth=2.6;
 if(s.png){const im=new Image();im.onload=()=>{const f=Math.min(r.width/s.w,r.height/s.h);g.drawImage(im,0,0,s.w*f,s.h*f)};im.src=s.png}
 let down=false,last=null;const pt=e=>{const bb=c.getBoundingClientRect();return{x:e.clientX-bb.left,y:e.clientY-bb.top}};
 const keep=()=>{const o2=document.createElement('canvas');o2.width=Math.round(r.width);o2.height=Math.round(r.height);o2.getContext('2d').drawImage(c,0,0,o2.width,o2.height);s.png=o2.toDataURL('image/png');s.w=o2.width;s.h=o2.height};
-c.onpointerdown=e=>{e.preventDefault();down=true;try{c.setPointerCapture(e.pointerId)}catch(_){}last=pt(e);g.beginPath();g.arc(last.x,last.y,1.3,0,7);g.fill()};
+c.onpointerdown=e=>{e.preventDefault();if(s.ok){toast('Zum Ändern zuerst „Unterschrift löschen“');return}down=true;try{c.setPointerCapture(e.pointerId)}catch(_){}last=pt(e);g.beginPath();g.arc(last.x,last.y,1.3,0,7);g.fill()};
 c.onpointermove=e=>{if(!down)return;e.preventDefault();const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];for(const ev of(evs.length?evs:[e])){const p=pt(ev);
 g.lineWidth=e.pointerType==='pen'&&e.pressure?1.4+e.pressure*2.6:2.6;g.beginPath();g.moveTo(last.x,last.y);g.lineTo(p.x,p.y);g.stroke();last=p}};
 c.onpointerup=c.onpointercancel=()=>{if(down){down=false;keep()}}}
-function closeOrder(o){const s=sd(o);const name=String(s.name??full(o)).trim(),email=String(s.email??o.kunde.email).trim(),bemerkung=String(s.bemerkung||'').trim();
+function closeOrder(o){const s=sd(o),bemerkung=String(s.bemerkung||'').trim();
+if(o.art==='Abholung'){delete sigDraft[o.id];return finish({png:null,name:'',email:'',bemerkung,zeit:new Date().toISOString()})}
+const name=String(s.name??full(o)).trim(),email=String(s.email??o.kunde.email).trim();
 if(email&&!o.kunde.email)o.kunde.email=email;delete sigDraft[o.id];
 finish({png:s.png||null,name,email,bemerkung,zeit:new Date().toISOString()})}
 let rzT;addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>{const o=cur();if(o&&view==='order'&&$('#sig'))setupSig(o)},200)});
@@ -608,6 +633,7 @@ $('#main').addEventListener('input',e=>{const el=e.target;
 if(el.id==='q'){L.ui.q=el.value;persist();const pos=el.selectionStart;renderList();const q=$('#q');q.focus();try{q.setSelectionRange(pos,pos)}catch(_){}return}
 if(el.dataset.sig&&cur()){sd(cur())[el.dataset.sig]=el.value;return}
 const f=el.dataset.f;if(!f||!cur())return;const o=cur();setPath(o,f,el.value);if(f.startsWith('kunde.')&&o.ordnerNeu){o.ordner='';o.ordnerNeu=false}save(o);
+if(f==='dname'||/^duschen\.\d+\.name$/.test(f)){const t=document.querySelector('.dtab[aria-pressed="true"]');if(t)t.textContent=duList(o)[Math.min(duSel[o.id]||0,o.duschen.length)].label+(o.status==='abgeschlossen'?' ✓':'')}
 if(f.startsWith('kunde.'))delete akten[o.id];
 if(f.startsWith('aufwand.'))updAufwand(o);
 if(f==='nr'||f==='kunde.name'||f==='kunde.vorname')renderHeader();
@@ -632,8 +658,11 @@ case'new':{const n=blank();const yr=new Date().getFullYear();const c=Object.valu
 L.orders[n.id]=n;save(n,true);curId=n.id;view='order';tab='einsatz';edit=true;render();setTimeout(()=>{const x=document.querySelector('[data-f="kunde.name"]');x&&x.focus()},50);break}
 case'edit':edit=!edit;render();break;
 case'delOrder':ask('Einsatz löschen?',`„${esc(nameVn(o))}“ mit allen Fotos wird auf diesem iPad und im Auftragsordner gelöscht. Bereits abgelegte Rapporte im Kundenordner bleiben erhalten.`,'Löschen',async()=>{
-for(const f of o.fotos)idb.del(f.id);for(const[k,x]of await idb.all('out'))if(x.oid===o.id)await idb.del(k,'out');
-delete L.orders[o.id];delete L.dirty[o.id];if(L.meta[o.id])L.gone[o.id]=1;persist();await refreshOutSum();view='list';render();syncAll();toast('Einsatz gelöscht')});break;
+await dropOrder(o);if(o.teilVon)renumFam(L.orders[o.teilVon]);view='list';render();syncAll();toast('Einsatz gelöscht')});break;
+case'duGo':curId=v;duSel[v]=+b.dataset.j||0;tab='arbeiten';edit=false;render();scrollTo(0,0);break;
+case'duDelEigen':{const base=L.orders[o.teilVon],t=o.teil||'Dusche';
+ask(`${t} löschen?`,`Der eigene Rapport für ${esc(t)}${o.dname?' ('+esc(o.dname)+')':''} wird mit Zeiten, Arbeiten und Fotos gelöscht.${o.status==='abgeschlossen'?' Das bereits abgelegte PDF im Kundenordner bleibt erhalten.':''}`,'Löschen',async()=>{
+await dropOrder(o);renumFam(base);if(base){curId=base.id;duSel[base.id]=0;tab='arbeiten'}else view='list';render();syncAll();toast(t+' gelöscht')});break}
 case'now':setPath(o,b.dataset.f,nowHM());save(o);render();break;
 case'set':setPath(o,b.dataset.f,v);save(o);render();break;
 case'pick':setPath(o,b.dataset.f,getPath(o,b.dataset.f)===v?'':v);save(o);render();break;
@@ -649,7 +678,8 @@ case'tStart':{const a2=o.aufwand;if(!a2.ankunft)a2.ankunft=nowHM();else a2.weite
 case'tStop':{const a2=o.aufwand,w=a2.weitere;if(w.length)w[w.length-1].bis=nowHM();else a2.ende=nowHM();save(o);render();break}
 case'addZeit':o.aufwand.weitere.push({von:'',bis:''});save(o);render();break;
 case'tResume':{const a2=o.aufwand,w=a2.weitere;if(w.length)w[w.length-1].bis='';else a2.ende='';save(o);render();break}
-case'folge':{const i=o.folge.indexOf(v);if(i<0)o.folge.push(v);else o.folge.splice(i,1);save(o);render();break}
+case'folge':{const i=o.folge.indexOf(v);if(i<0)o.folge.push(v);else o.folge.splice(i,1);save(o);render();
+if(v===FEHLER&&i<0){const t=$('#nochTun');if(t){t.scrollIntoView({block:'center',behavior:'smooth'});t.focus({preventScroll:true})}}break}
 case'aktenReload':delete akten[o.id];render();break;
 case'sendPdf':{const m=mailTo(o);try{navigator.clipboard&&navigator.clipboard.writeText(m).catch(()=>{})}catch(_){}toast('E-Mail-Adresse kopiert: '+m);sharePdf(o);break}
 case'fotoTyp':L.ui.fotoTyp=v;render();break;
@@ -663,11 +693,12 @@ case'gal':if(v)L.ui.fotoTyp=v;$('#galIn').click();break;
 case'upFotos':upFotos(o);break;
 case'duSel':duSel[o.id]=+v;render();break;
 case'duAdd':duAddModal();break;
-case'duNew':if(v==='gleich'){o.duschen.push(duBlank());duSel[o.id]=o.duschen.length;save(o);close();render();toast('Dusche '+duList(o).slice(-1)[0].nr+' hinzugefügt')}
+case'duNew':if(v==='gleich'){o.duschen.push(duBlank());duSel[o.id]=o.duschen.length;save(o);renumFam(L.orders[o.teilVon||o.id]);close();render();toast('Dusche '+duList(o).slice(-1)[0].nr+' hinzugefügt')}
 else{close();const n=duCopy(o);curId=n.id;tab='arbeiten';edit=false;render();scrollTo(0,0);toast(`Eigener Einsatz für ${n.teil} angelegt`)}break;
-case'duDel':{const j=+v;ask(`Dusche ${duList(o)[j].nr} entfernen?`,'Lösung, Tätigkeiten, Material und Dienstleistungen dieser Dusche werden gelöscht.','Entfernen',()=>{o.duschen.splice(j-1,1);duSel[o.id]=0;save(o);render()});break}
+case'duDel':{const j=+v;ask(`Dusche ${duList(o)[j].nr} entfernen?`,'Lösung, Tätigkeiten, Material und Dienstleistungen dieser Dusche werden gelöscht.','Entfernen',()=>{o.duschen.splice(j-1,1);duSel[o.id]=0;save(o);renumFam(L.orders[o.teilVon||o.id]);render()});break}
 case'finish':{const m=missing(o);if(m.length)ask('Trotzdem abschliessen?','Noch nicht ausgefüllt: '+m.join(', ')+'.','Abschliessen',()=>closeOrder(o));else closeOrder(o);break}
-case'sigClear':{const s=sd(o);delete s.png;const c=$('#sig');if(c)c.getContext('2d').clearRect(0,0,c.width,c.height);break}
+case'sigClear':{const s=sd(o);delete s.png;delete s.ok;const c=$('#sig');if(c)c.getContext('2d').clearRect(0,0,c.width,c.height);sigRefresh(s);break}
+case'sigOk':{const s=sd(o);if(!s.png){toast('Bitte zuerst im weissen Feld unterschreiben');break}s.ok=true;sigRefresh(s);toast('Unterschrift übernommen');break}
 case'reopen':ask('Rapport wieder öffnen?','Der Einsatz wird wieder bearbeitbar.'+(o.unterschrift&&o.unterschrift.png?' Die Unterschrift wird entfernt und muss neu eingeholt werden.':'')+' Bereits abgelegte Dateien in OneDrive bleiben, bis Sie erneut abschliessen.','Wieder öffnen',()=>{const u=o.unterschrift;if(u)sigDraft[o.id]={name:u.name,email:u.email,bemerkung:u.bemerkung};o.status='offen';o.unterschrift=null;o.abgeschlossen=null;save(o);render()});break;
 case'reablage':{const blob=await pdfBlob(o);if(blob)await ablegen(o,blob);break}
 case'sharePdf':sharePdf(o);break;
@@ -746,31 +777,34 @@ y+=Math.max(21,LH);d.setDrawColor(...RED);d.setLineWidth(.8);d.line(M,y,W-M,y);y
 const k=o.kunde,A=o.abhol,isAb=o.art==='Abholung',half=(CW-8)/2;font(11.5,'bold',WINE);d.text(isAb?'Abholort':'Kunde / Objekt',M,y);d.text('Auftrag',M+half+8,y);y+=6.5;
 const y1=kvCol(M,half,isAb?[['Name',A.name],['Adresse',abhAdr(o).join('\n')],['Telefon',A.tel],['E-Mail',A.email],['Für Kunde',full(o)]]
 :[['Name',full(o)],['Adresse',[k.strasse,clean(k.plz+' '+k.ort)].filter(Boolean).join('\n')],['Telefon',k.tel],['E-Mail',k.email],['Kontakt',[o.kontakt,o.kontaktTel].filter(Boolean).join(', ')]],y);
-const y2=kvCol(M+half+8,half,[['Auftragsart',o.art],isAb?['','']:['Material',matTxt(o)],['Datum',dLong(o.datum)],['Debitor-Best.-Nr.',o.bestellnr],['Bestelldaten',o.bestelldaten],['Vg.-Nr. Ware',o.vgnr],['Auftrags-Nr.',o.auftragsnr],['Meldungs-Nr.',o.meldungsnr],['AB-Nr.',o.abnr],['Hersteller',o.hersteller],['Modell',o.modell],['Lösung',multi?'':o.loesung],['Duschen',multi?String(dl.length):''],['Bezahlung',o.bezahlung],['Techniker',F.techniker]],y);
+const y2=kvCol(M+half+8,half,[['Auftragsart',o.art],isAb?['','']:['Material',matTxt(o)],['Datum',dLong(o.datum)],['Debitor-Best.-Nr.',o.bestellnr],['Bestelldaten',o.bestelldaten],['Vg.-Nr. Ware',o.vgnr],['Auftrags-Nr.',o.auftragsnr],['Meldungs-Nr.',o.meldungsnr],['AB-Nr.',o.abnr],['Hersteller',o.hersteller],['Modell',o.modell],['Dusche',multi?'':o.dname],['Lösung',multi?'':o.loesung],['Duschen',multi?String(dl.length):''],['Bezahlung',o.bezahlung],['Techniker',F.techniker]],y);
 y=Math.max(y1,y2)+1;
 if(o.beschreibung){sec('Auftrag');para(o.beschreibung)}
+if(!isAb){   // Abholung ist pauschal: ohne Arbeitszeit
 sec('Arbeitszeit');need(16);
 const zs=ivs(o).filter(iv=>iv.von||iv.bis),z0=zs[0]||{},zN=zs[zs.length-1]||{};
 const cols=[['Ankunft',z0.von||'–'],['Fertig',zN.bis||'–'],['Arbeitszeit total',hf(c.arbH)]];
 const cw=CW/4,lst=cols.length-1;cols.forEach(([l,v],i)=>{font(8.5,'normal',GREY);d.text(l,M+i*cw,y);font(i===lst?12:11,i===lst?'bold':'normal',i===lst?WINE:INK);d.text(String(v),M+i*cw,y+5.5)});y+=11;
-if(zs.length>1){font(9,'normal',GREY);d.text('Arbeitszeiten: '+zs.map(iv=>`${iv.von||'?'}–${iv.bis||'?'}`).join(',  '),M,y);y+=5.5}
+if(zs.length>1){font(9,'normal',GREY);d.text('Arbeitszeiten: '+zs.map(iv=>`${iv.von||'?'}–${iv.bis||'?'}`).join(',  '),M,y);y+=5.5}}
 /* Ausgeführte Arbeiten – bei mehreren Duschen ein Abschnitt pro Dusche */
 const mg=m=>(m.menge||'1')+(m.einheit?' '+m.einheit:'');
 for(const u of dl){const mat=u.material.filter(m=>m.bez||m.nr),dn=u.dienst.filter(m=>m.bez||m.code);
 if(multi){sec(u.label);if(u.loesung){font(8.5,'normal',GREY);d.text('Lösung',M,y);font(10);d.text(u.loesung,M+32,y);y+=6}
 need(10);font(8.5,'normal',GREY);d.text('Ausgeführte Arbeiten',M,y);y+=4.7;para(u.taetigkeiten)}
-else{sec('Ausgeführte Arbeiten');para(u.taetigkeiten)}
+else if(!isAb||String(u.taetigkeiten||'').trim()){sec('Ausgeführte Arbeiten');para(u.taetigkeiten)}
 if(mat.length||dn.length){if(multi)y+=4;else sec(mat.length&&dn.length?'Material & Dienstleistungen':mat.length?'Material':'Dienstleistungen');
 const hasNr=mat.some(m=>m.nr);   // Codes der Dienstleistungen erscheinen nicht im Rapport
 table(['Art.-Nr.','Bezeichnung','Menge'],[...mat.map(m=>[m.nr,m.bez||m.nr,mg(m)]),...dn.map(m=>['',m.bez||m.code,m.menge||'1'])],hasNr?[38,CW-64,26]:[0,CW-26,26])}}
-if(o.folge.length){sec('Weiteres Vorgehen');para(o.folge.join(', '))}
-/* Unterschrift */
+if(o.folge.length){sec('Weiteres Vorgehen');para(o.folge.join(', '));
+if(o.nochTun&&o.folge.includes(FEHLER)){y+=2;need(10);font(8.5,'normal',GREY);d.text('Anmerkung zur Fehlermeldung',M,y);y+=4.7;para(o.nochTun)}}
+/* Unterschrift (bei Abholung nur die Bemerkung) */
+if(isAb){if(o.unterschrift&&o.unterschrift.bemerkung){need(20);sec('Bemerkung');para(o.unterschrift.bemerkung)}}else{
 need(40);sec('Bestätigung Kunde');
 if(o.unterschrift&&o.unterschrift.bemerkung){font(8.5,'normal',GREY);d.text('Bemerkung Kunde',M,y);y+=4.5;para(o.unterschrift.bemerkung);y+=3;need(30)}
 if(o.unterschrift&&o.unterschrift.png){try{const si=await loadImg(o.unterschrift.png);const sh=Math.min(21,72*si.naturalHeight/si.naturalWidth);d.addImage(o.unterschrift.png,'PNG',M,y-2,sh*si.naturalWidth/si.naturalHeight,sh,'sig','FAST')}catch(e){}
 y+=20;d.setDrawColor(...GREY);d.setLineWidth(.3);d.line(M,y,M+80,y);y+=4.5;const z=new Date(o.unterschrift.zeit);
 font(9,'normal',GREY);d.text(`${o.unterschrift.name||full(o)}, ${dShort(iso(z))} ${pad(z.getHours())}:${pad(z.getMinutes())}`,M,y);y+=6}
-else{font(10,'italic',GREY);d.text('Nicht unterschrieben.',M,y);y+=7}
+else{font(10,'italic',GREY);d.text('Nicht unterschrieben.',M,y);y+=7}}
 d.textEnd=y;
 /* Fotos */
 const fotos=[];for(const t of['vorher','nachher'])o.fotos.filter(f=>f.typ===t&&!f.vid).forEach((f,i)=>fotos.push([f,(t==='vorher'?'Vorher ':'Nachher ')+(i+1)]));
