@@ -179,12 +179,15 @@ fieldset:disabled{opacity:.75}
 .ph .st{font-size:13px;color:var(--mut);padding:0 10px 8px}
 .ph .seg button{min-height:42px;padding:0 12px;font-size:15px}
 .picks{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px}
-.dtabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px}
-.dtab{min-height:46px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:var(--card);font:600 16px "Source Sans 3",system-ui,sans-serif;color:var(--ink);box-shadow:var(--shadow)}
-.dtab[aria-pressed=true]{background:linear-gradient(135deg,#0E5F86,#2E8FB5);color:#fff;border-color:transparent}
-.dtab.add2{border:1.5px dashed light-dark(#a9d3e2,#2b4a57);background:transparent;color:var(--wine2);box-shadow:none}
+/* Duschen als Karteikarten: Reiter oben am Rahmen, darin Name, Lösung, Tätigkeiten, Material, Dienstleistungen */
+.dcard{--panel:light-dark(#f7fbfd,#0f1c22);margin:4px 0 8px}
+.dtabs{display:flex;gap:6px;flex-wrap:wrap;align-items:flex-end;padding:0 18px;position:relative;z-index:2}
+.dtab{min-height:48px;padding:0 18px;border-radius:14px 14px 0 0;border:1px solid var(--line);border-bottom-color:var(--red);background:light-dark(#e3f1f6,#0a1418);font:600 16px "Source Sans 3",system-ui,sans-serif;color:var(--mut);margin-bottom:-1px}
+.dtab[aria-pressed=true]{background:var(--panel);color:var(--ink);border-color:var(--red);border-bottom-color:var(--panel);box-shadow:inset 0 3px 0 var(--red)}
+.dtab.add2{border:1.5px dashed light-dark(#a9d3e2,#2b4a57);border-bottom:1px solid var(--red);background:transparent;color:var(--wine2)}
+.dpanel{background:var(--panel);border:1px solid var(--red);border-radius:18px;padding:4px 18px 18px;box-shadow:var(--shadow);position:relative;z-index:1}
 .dhead{margin-top:10px;align-items:end}
-.dbody.multi{border-left:4px solid var(--red);padding-left:16px;margin-top:6px}
+@media (max-width:520px){.dtabs{padding:0 10px;gap:4px;flex-wrap:nowrap}.dtab{flex:0 1 auto;min-width:0;padding:0 12px;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dtab.add2{flex:none}.dtab .dl{display:none}.dpanel{padding:4px 12px 14px}}
 .nochtun{margin:12px 0 4px;border:1.5px solid var(--warn);border-radius:12px;padding:12px 14px}
 .nochtun h3{margin:0 0 8px;font:600 17px "Source Sans 3",system-ui,sans-serif;color:var(--warn)}
 .dchoice{display:grid;gap:12px}
