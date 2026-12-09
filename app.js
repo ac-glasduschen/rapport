@@ -397,7 +397,7 @@ ${inp('bestellnr','Debitor-Bestell-Nr.',o.bestellnr)}${inp('bestelldaten','Beste
 ${inp('vgnr','Vg.-Nr. Ware',o.vgnr)}${inp('abnr','AB-Nummer (Auftragsbestätigung)',o.abnr)}
 <div class="full">${inp('hersteller','Hersteller / Auftraggeber',o.hersteller,'placeholder="leer = Direktauftrag"')}</div>
 <div class="full">${inp('modell','Modell der Duschkabine',o.modell)}</div>
-${o.art==='Abholung'?cntKeys(o).map(k=>inp(k,`Anzahl ${CNT[k][1]} (eingeladen)`,o[k],'type="number" inputmode="numeric" min="0" placeholder="0"')).join('')
+${o.art==='Ausmass'?'':o.art==='Abholung'?cntKeys(o).map(k=>inp(k,`Anzahl ${CNT[k][1]} (eingeladen)`,o[k],'type="number" inputmode="numeric" min="0" placeholder="0"')).join('')
 :`<label>Materialstandort<select data-f="materialTyp">${MATORT.map(([v,l])=>`<option value="${v}" ${o.materialTyp===v?'selected':''}>${v==='Lager'?esc(lager()):l}</option>`).join('')}</select></label>
 ${cntKeys(o).map(k=>{const n=String((abhOf(o)||{})[k]||'').trim();return inp(k,'Anzahl '+CNT[k][1],o[k],`type="number" inputmode="numeric" min="0" placeholder="${n?'von der Abholung: '+esc(n):'falls bekannt'}"`)}).join('')}
 ${o.materialTyp==='Fachmarkt'?`${inp('abholDatum','Abgeholt am (leer = Datum vom Einsatz Abholung)',o.abholDatum,'type="date"')}<label class="full">Fachmarkt (Name und Adresse)<textarea data-f="materialort" style="min-height:84px" placeholder="z. B. Hornbach 756&#10;Obfelderstrasse 37&#10;8910 Affoltern am Albis">${esc(o.materialort)}</textarea></label>`:''}`}
@@ -419,7 +419,7 @@ const mat=kv('Materialstandort',(mo?esc(mo):'<span class="mut">noch offen</span>
 +(closed?(kt?` · <b>${esc(kt)}</b>`:''):`<div class="karts">${cntKeys(o).map(k=>stepHtml(o,k)).join('')}</div>`)
 +(o.materialTyp==='Fachmarkt'&&ab?`<div class="abd">${openBtn(ab,'Einsatz Abholung öffnen')}</div>`:''));
 const kon=[esc(o.kontakt),telA(o.kontaktTel)].filter(Boolean).join(' · ');
-cols=`<div><h2>Einsatz</h2>${kv('Auftragsart',esc(o.art))}${mat}${nums}${kv('Hersteller',esc(o.hersteller)||'Direktauftrag')}${kv('Modell',esc(o.modell))}</div>
+cols=`<div><h2>Einsatz</h2>${kv('Auftragsart',esc(o.art))}${o.art==='Ausmass'?'':mat}${nums}${kv('Hersteller',esc(o.hersteller)||'Direktauftrag')}${kv('Modell',esc(o.modell))}</div>
 <div><h2>Kunde / Objektadresse</h2>${kv('Name',esc(full(o))||'–')}${kv('Adresse',adrHtml(adr))}${kv('Telefon',telA(k.tel))}${kv('E-Mail',mailA(k.email))}${kv('Kontaktperson',kon)}</div>`}
 return`<div class="info">${cols}</div>
 <hr class="rule"><h2>Auftrag – Beschreibung</h2><p class="txt">${esc(o.beschreibung)||'<span class="mut">–</span>'}</p>
@@ -847,7 +847,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=19;
+const APPV=20;
 if('serviceWorker' in navigator&&location.protocol==='https:'){
 const hadSW=!!navigator.serviceWorker.controller;let newV=false;
 const idle=()=>!syncing&&!$('#ov').classList.contains('on')&&!Object.values(sigDraft).some(s=>s&&s.png)&&!(document.activeElement&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName));
