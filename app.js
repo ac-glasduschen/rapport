@@ -73,7 +73,7 @@ const short=a=>(ARTEN.find(x=>x[0]===a)||[a,a||'–'])[1];
 const kindHtml=a=>esc(short(a)).replace(/\n/g,'<br>');
 const nrm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
 function blank(){return{id:'e'+Date.now().toString(36),nr:'',datum:iso(new Date()),zeitVon:'',zeitBis:'',art:'Service',status:'offen',
-kunde:{name:'',vorname:'',strasse:'',plz:'',ort:'',tel:'',email:''},kontakt:'',kontaktTel:'',standort:'',auftragsnr:'',meldungsnr:'',abnr:'',hersteller:'',modell:'',materialTyp:'',materialort:'',abholDatum:'',beschreibung:'',anweisungen:'',
+kunde:{name:'',vorname:'',strasse:'',plz:'',ort:'',tel:'',email:''},kontakt:'',kontaktTel:'',standort:'',auftragsnr:'',meldungsnr:'',abnr:'',hersteller:'',modell:'',materialTyp:'',materialort:'',abholDatum:'',kartons:'',pakete:'',beschreibung:'',anweisungen:'',
 aufwand:{ankunft:'',ende:'',weitere:[],pause:'',anfahrt:'',rueckfahrt:''},material:[],dienst:[],loesung:'',bezahlung:'',glas:{art:'',dicke:'',masse:'',beschlaege:'',silikon:''},
 taetigkeiten:'',bemerkung:'',folge:[],fotos:[],unterschrift:null,abgeschlossen:null,ordner:'',ablage:null,
 dname:'',duschen:[],teil:'',teilVon:'',nochTun:'',bestellnr:'',bestelldaten:'',vgnr:'',abhol:{name:'',strasse:'',plz:'',ort:'',tel:'',email:''}}}
@@ -94,18 +94,34 @@ if(o.art==='Lieferung')o.art='Bringen';
 if(o.art==='Abholung'&&!o.abhol.name&&!o.abhol.strasse&&o.materialort){const A=o.abhol;
 const ls=String(o.materialort).replace(/\(?\s*Tel\.?:?\s*([\d\s+]{7,})\)?/i,(m,t)=>{A.tel=t.trim();return''}).split(/\n|,\s*/).map(x=>x.trim()).filter(Boolean);
 const i=ls.findIndex(l=>/^(CH-)?\d{4}\s/.test(l));if(i>=0){const m=/^(?:CH-)?(\d{4})\s+(.*)$/.exec(ls[i]);A.plz=m[1];A.ort=m[2];if(i>0)A.strasse=ls[i-1];if(i>1)A.name=ls.slice(0,i-1).join(', ')}else A.name=ls.join(', ')}
+if(o.art==='Abholung'&&!o.teilVon&&o.teil==='Dusche 1')o.teil='';   // eine Abholung ist keine Dusche
 if(!o.materialTyp&&o.materialort&&o.art!=='Abholung')o.materialTyp=/kunde|vor ort/i.test(o.materialort)?'Kunde':/lager/i.test(o.materialort)?'Lager':'Fachmarkt';
 return o}
-/* Materialstandort: noch offen / beim Kunden / Abholung beim Fachmarkt / im eigenen Lager */
-const MATORT=[['','noch offen'],['Kunde','Vor Ort beim Kunden'],['Fachmarkt','Abholung beim Fachmarkt (Hornbach, Obi …)'],['Lager','Im Lager']];
+/* Materialstandort: noch offen / beim Endkunden / im Fachmarkt (Abholung) / im eigenen Lager – angezeigt nur als Stichwort, ohne Adresse */
+const MATORT=[['','noch offen'],['Kunde','Beim Endkunden'],['Fachmarkt','Im Fachmarkt (Hornbach, Obi …)'],['Lager','Im Lager']];
 const lager=()=>'Im Lager '+(L.firma.name||'A. Corso Glas-Duschen');
 const lines=s=>String(s||'').split(/\n|,\s*/).map(x=>x.trim()).filter(Boolean);
 const abhOf=o=>o.nr?Object.values(L.orders).find(x=>x.id!==o.id&&x.art==='Abholung'&&x.nr===o.nr):null;
 const montOf=o=>o.nr?Object.values(L.orders).find(x=>x.id!==o.id&&x.art!=='Abholung'&&x.nr===o.nr):null;
 const abhDat=o=>{const ab=abhOf(o);return o.abholDatum||(ab&&ab.datum)||''};
 const abhAdr=o=>[o.abhol.strasse,clean(`${o.abhol.plz} ${o.abhol.ort}`)].filter(Boolean);   // Adresse des Abholorts (Einsatz Abholung)
-const matTxt=o=>{const t=o.materialTyp;if(t==='Kunde')return'Vor Ort beim Kunden';if(t==='Lager')return lager();
-if(t==='Fachmarkt'){const d=abhDat(o),ab=abhOf(o),w=(o.materialort?lines(o.materialort):ab?[ab.abhol.name,...abhAdr(ab)].filter(Boolean):[]).join(', ');return`Abholung ${w?'bei '+w:'beim Fachmarkt'}${d?' am '+dShort(d):''}`}return''};
+/* Anzahl Kartons (z. B. Gläser) und Pakete (z. B. Dichtungen): bei der Abholung gezählt und in Montage/Service übernommen,
+   dort jederzeit von Hand änderbar (+/− im Reiter Einsatz). Pakete gibt es beim Service (sonst nur, wenn schon eine Zahl da ist). */
+const CNT={kartons:['Karton','Kartons'],pakete:['Paket','Pakete']};
+const cntWort=(k,n)=>n+' '+CNT[k][+n===1?0:1];
+const cntOf=(o,k)=>String(o[k]||'').trim()||(o.art!=='Abholung'&&String((abhOf(o)||{})[k]||'').trim())||'';
+const cntKeys=o=>{const sv=o.art==='Service'||(o.art==='Abholung'&&(montOf(o)||{}).art==='Service');return Object.keys(CNT).filter(k=>k==='kartons'||sv||cntOf(o,k))};
+const kartTxt=o=>cntKeys(o).map(k=>cntOf(o,k)?cntWort(k,cntOf(o,k)):'').filter(Boolean).join(' · ');
+function kartSync(o){if(o.art!=='Abholung'||!o.nr)return;
+for(const x of Object.values(L.orders))if(x.nr===o.nr&&x.art!=='Abholung'&&x.status!=='abgeschlossen'){let ch=false;
+for(const k of Object.keys(CNT)){const n=String(o[k]||'').trim();if(n&&String(x[k]||'').trim()!==n){x[k]=n;ch=true}}if(ch)save(x)}}
+/* Zähler mit − / + und Zahlenfeld; leer = aus der Abholung übernommen (als graue Zahl sichtbar) */
+const stepHtml=(o,k)=>{const v=String(o[k]||'').trim(),fb=v?'':cntOf(o,k);
+return`<div class="kart"><button class="btn ghost" data-act="kart" data-f="${k}" data-v="-1" aria-label="Ein ${CNT[k][0]} weniger">−</button><input type="number" inputmode="numeric" min="0" data-f="${k}" value="${esc(v)}" placeholder="${esc(fb||'0')}" aria-label="Anzahl ${CNT[k][1]}"><button class="btn ghost" data-act="kart" data-f="${k}" data-v="1" aria-label="Ein ${CNT[k][0]} mehr">+</button><span class="kl">${CNT[k][1]}</span></div>`};
+/* Materialstandort als Stichwort: Beim Endkunden / Im Lager … / Im Fachmarkt – noch abzuholen / Abgeholt am … */
+const matOrt=o=>{const t=o.materialTyp;if(t==='Kunde')return'Beim Endkunden';if(t==='Lager')return lager();
+if(t==='Fachmarkt'){const ab=abhOf(o),d=abhDat(o),weg=ab?ab.status==='abgeschlossen':!!(o.abholDatum&&o.abholDatum<=iso(new Date()));return weg?`Abgeholt${d?' am '+dShort(d):''}`:'Im Fachmarkt – noch abzuholen'}return''};
+const matTxt=o=>[matOrt(o),kartTxt(o)].filter(Boolean).join(' · ');
 /* Arbeitszeit: nur Ankunft (Start) bis Fertig (Stopp). aufwand.weitere bleibt nur für alte Daten im Datenmodell. */
 const ivs=o=>{const a=o.aufwand;return[{von:a.ankunft,bis:a.ende},...a.weitere]};
 const ivMin=iv=>{const s=mins(iv.von),e=mins(iv.bis);if(s==null||e==null)return null;let d=e-s;if(d<0)d+=1440;return d};
@@ -381,8 +397,9 @@ ${inp('bestellnr','Debitor-Bestell-Nr.',o.bestellnr)}${inp('bestelldaten','Beste
 ${inp('vgnr','Vg.-Nr. Ware',o.vgnr)}${inp('abnr','AB-Nummer (Auftragsbestätigung)',o.abnr)}
 <div class="full">${inp('hersteller','Hersteller / Auftraggeber',o.hersteller,'placeholder="leer = Direktauftrag"')}</div>
 <div class="full">${inp('modell','Modell der Duschkabine',o.modell)}</div>
-${o.art==='Abholung'?''
+${o.art==='Abholung'?cntKeys(o).map(k=>inp(k,`Anzahl ${CNT[k][1]} (eingeladen)`,o[k],'type="number" inputmode="numeric" min="0" placeholder="0"')).join('')
 :`<label>Materialstandort<select data-f="materialTyp">${MATORT.map(([v,l])=>`<option value="${v}" ${o.materialTyp===v?'selected':''}>${v==='Lager'?esc(lager()):l}</option>`).join('')}</select></label>
+${cntKeys(o).map(k=>{const n=String((abhOf(o)||{})[k]||'').trim();return inp(k,'Anzahl '+CNT[k][1],o[k],`type="number" inputmode="numeric" min="0" placeholder="${n?'von der Abholung: '+esc(n):'falls bekannt'}"`)}).join('')}
 ${o.materialTyp==='Fachmarkt'?`${inp('abholDatum','Abgeholt am (leer = Datum vom Einsatz Abholung)',o.abholDatum,'type="date"')}<label class="full">Fachmarkt (Name und Adresse)<textarea data-f="materialort" style="min-height:84px" placeholder="z. B. Hornbach 756&#10;Obfelderstrasse 37&#10;8910 Affoltern am Albis">${esc(o.materialort)}</textarea></label>`:''}`}
 <label class="full">Auftrag – Beschreibung<textarea data-f="beschreibung">${esc(o.beschreibung)}</textarea></label>
 <label class="full">Auftrag – Anweisungen<textarea data-f="anweisungen">${esc(o.anweisungen)}</textarea></label>
@@ -390,16 +407,17 @@ ${o.materialTyp==='Fachmarkt'?`${inp('abholDatum','Abgeholt am (leer = Datum vom
 const k=o.kunde,adr=[k.strasse,clean(`${k.plz} ${k.ort}`)].filter(Boolean);
 const telA=t=>t?`<a href="tel:${esc(t.replace(/[^\d+]/g,''))}">${esc(t)}</a>`:'',mailA=m=>m?`<a href="mailto:${esc(m)}">${esc(m)}</a>`:'';
 const nums=kv('Einsatz-Nr.',esc(o.nr))+kv('Debitor-Bestell-Nr.',esc(o.bestellnr))+kv('Bestelldaten',esc(o.bestelldaten))+kv('Vg.-Nr. Ware',esc(o.vgnr))+kv('Meldungs-Nr.',esc(o.meldungsnr))+kv('Auftragsnummer',esc(o.auftragsnr))+kv('AB-Nummer',esc(o.abnr));
-let cols;
+let cols;const closed=o.status==='abgeschlossen';
 if(o.art==='Abholung'){   // Abholung: links der Einsatz, rechts nur der Abholort (Fachmarkt)
 const A=o.abhol;
-cols=`<div><h2>Einsatz</h2>${kv('Auftragsart','Abholung')}${nums}${kv('Hersteller',esc(o.hersteller))}${kv('Modell',esc(o.modell))}</div>
+cols=`<div><h2>Einsatz</h2>${kv('Auftragsart','Abholung')}${cntKeys(o).map(k=>kv('Anzahl '+CNT[k][1],closed?(o[k]?`<b>${esc(cntWort(k,o[k]))}</b>`:''):`<div class="karts">${stepHtml(o,k)}</div>`)).join('')}${nums}${kv('Hersteller',esc(o.hersteller))}${kv('Modell',esc(o.modell))}</div>
 <div><h2>Abholort</h2>${kv('Name',esc(A.name)||'<span class="mut">noch offen</span>')}${kv('Adresse',adrHtml(abhAdr(o)))}${kv('Telefon',telA(A.tel))}${kv('E-Mail',mailA(A.email))}</div>`}
 else{   // links der Einsatz, rechts Kunde / Objektadresse
-const ab=abhOf(o),ad=abhDat(o),abh=o.materialort?lines(o.materialort):ab?[ab.abhol.name,...abhAdr(ab)].filter(Boolean):[];
+const ab=abhOf(o),mo=matOrt(o),kt=kartTxt(o);
 const openBtn=(x,t)=>x?` <button class="lnk" data-act="open" data-id="${esc(x.id)}">${t}</button>`:'';
-const mat=kv('Materialstandort',o.materialTyp==='Fachmarkt'?`Abholung beim Fachmarkt${adrHtml(abh)}${ad||ab?`<div class="abd">${ad?'Abholung am '+esc(dShort(ad)):''}${openBtn(ab,'Einsatz Abholung öffnen')}</div>`:''}`
-:o.materialTyp?esc(matTxt(o)):'<span class="mut">noch offen</span>');
+const mat=kv('Materialstandort',(mo?esc(mo):'<span class="mut">noch offen</span>')
++(closed?(kt?` · <b>${esc(kt)}</b>`:''):`<div class="karts">${cntKeys(o).map(k=>stepHtml(o,k)).join('')}</div>`)
++(o.materialTyp==='Fachmarkt'&&ab?`<div class="abd">${openBtn(ab,'Einsatz Abholung öffnen')}</div>`:''));
 const kon=[esc(o.kontakt),telA(o.kontaktTel)].filter(Boolean).join(' · ');
 cols=`<div><h2>Einsatz</h2>${kv('Auftragsart',esc(o.art))}${mat}${nums}${kv('Hersteller',esc(o.hersteller)||'Direktauftrag')}${kv('Modell',esc(o.modell))}</div>
 <div><h2>Kunde / Objektadresse</h2>${kv('Name',esc(full(o))||'–')}${kv('Adresse',adrHtml(adr))}${kv('Telefon',telA(k.tel))}${kv('E-Mail',mailA(k.email))}${kv('Kontaktperson',kon)}</div>`}
@@ -413,7 +431,7 @@ const s1=nrm(a.kunde.strasse).split(' ')[0],s2=nrm(b.kunde.strasse).split(' ')[0
 const akten={};
 const ext=n=>{const i=String(n).lastIndexOf('.');return i>0?n.slice(i+1).toUpperCase().slice(0,4):'Datei'};
 function tabVerlauf(o){const same=Object.values(L.orders).filter(x=>x.id!==o.id&&sameKunde(x,o)).sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
-return`<h2>Frühere Einsätze bei diesem Kunden</h2>${same.length?`<div class="hist">${same.map(x=>`<button class="hrow" data-act="open" data-id="${esc(x.id)}"><span class="kind">${kindHtml(x.art)}</span><span class="hm"><span><b>${esc(dShort(x.datum)||'ohne Datum')}</b> · ${esc(x.art)}${x.nr?' · '+esc(x.nr):''}${x.status==='abgeschlossen'?' · <span class="okc">✓ abgeschlossen</span>':''}</span><span class="mut">${esc(String(x.taetigkeiten||x.beschreibung||'').replace(/\s+/g,' ').slice(0,160))}</span></span></button>`).join('')}</div>`:'<p class="mut">Keine früheren Einsätze in der App.</p>'}
+return`<h2>Frühere Einsätze bei diesem Kunden</h2>${same.length?`<div class="hist">${same.map(x=>`<button class="hrow" data-act="open" data-id="${esc(x.id)}"><span class="kind">${kindHtml(x.art)}</span><span class="hm"><span><b>${esc(dShort(x.datum)||'ohne Datum')}</b> · ${esc(x.art)}${x.nr?' · '+esc(x.nr):''}${(t=>t?' · '+esc(t):'')(x.art==='Abholung'?kartTxt(x):matTxt(x))}${x.status==='abgeschlossen'?' · <span class="okc">✓ abgeschlossen</span>':''}</span><span class="mut">${esc(String(x.taetigkeiten||x.beschreibung||'').replace(/\s+/g,' ').slice(0,160))}</span></span></button>`).join('')}</div>`:'<p class="mut">Keine früheren Einsätze in der App.</p>'}
 <h2>Kundenordner in OneDrive</h2><div id="akten">${aktenHtml(o)}</div>`}
 function aktenHtml(o){if(auth!=='ok')return'<p class="mut">Sichtbar, sobald Sie mit Microsoft angemeldet sind.</p>';
 if(!online())return'<p class="mut">Offline – der Kundenordner ist nur mit Internet sichtbar.</p>';
@@ -498,10 +516,10 @@ const head=`<div class="form dhead"><label>Name Dusche ${dn}<input data-f="${i?p
 return`<div class="dcard">${tabs}<div class="dpanel">${head}<div class="dbody">
 <h2>Lösung</h2><div class="opts">${LOES.map(x=>`<button class="opt" data-act="pick" data-f="${p}loesung" data-v="${esc(x)}" aria-pressed="${u.loesung===x}">${SHAPE[x]}${esc(x)}</button>`).join('')}</div>
 <h2>Tätigkeiten <span class="mut" style="font:400 15px 'Source Sans 3',sans-serif">– steht im Rapport</span></h2><textarea data-f="${p}taetigkeiten" placeholder="Was wurde gemacht?" style="min-height:140px">${esc(u.taetigkeiten)}</textarea>
-<h2>Material</h2>${linesHtml(o,p+'material')}
-<button class="add" data-act="catOpen" data-f="${p}material">+ Material hinzufügen</button>
 <h2>Dienstleistungen</h2>${linesHtml(o,p+'dienst')}
-<button class="add" data-act="catOpen" data-f="${p}dienst">+ Dienstleistung hinzufügen</button></div></div></div>
+<button class="add" data-act="catOpen" data-f="${p}dienst">+ Dienstleistung hinzufügen</button>
+<h2>Material</h2>${linesHtml(o,p+'material')}
+<button class="add" data-act="catOpen" data-f="${p}material">+ Material hinzufügen</button></div></div></div>
 <h2>Bezahlung${n?' <span class="mut" style="font:400 15px \'Source Sans 3\',sans-serif">– für den ganzen Einsatz</span>':''}</h2><div class="opts">${ZAHL.map(x=>`<button class="opt" data-act="pick" data-f="bezahlung" data-v="${x}" aria-pressed="${o.bezahlung===x}">${x}</button>`).join('')}</div>
 <div class="intern"><h2>Bemerkung – intern</h2><p class="note" style="margin:0 0 8px">Erscheint nicht im Rapport für den Kunden.</p><textarea data-f="bemerkung" placeholder="z. B. Wand nicht im Lot, Nachbestellung nötig…">${esc(o.bemerkung)}</textarea></div>
 <datalist id="einhL">${EINH.map(x=>`<option value="${x}"></option>`).join('')}</datalist>`}
@@ -526,11 +544,11 @@ function duAddModal(){modal(`<h2>Weitere Dusche</h2><p class="mut" style="margin
 async function dropOrder(o){for(const f of o.fotos)idb.del(f.id);for(const[k,x]of await idb.all('out'))if(x.oid===o.id)await idb.del(k,'out');
 delete L.orders[o.id];delete L.dirty[o.id];if(L.meta[o.id])L.gone[o.id]=1;persist();await refreshOutSum()}
 function duCopy(o){const base=o.teilVon||o.id,k=famOf(o).reduce((s,x)=>s+1+x.duschen.length,0)+1,n=blank();
-for(const f of['nr','datum','zeitVon','zeitBis','art','kontakt','kontaktTel','auftragsnr','meldungsnr','abnr','hersteller','materialTyp','materialort','abholDatum','beschreibung','anweisungen','ordner','ordnerNeu','bestellnr','bestelldaten','vgnr'])n[f]=o[f];
+for(const f of['nr','datum','zeitVon','zeitBis','art','kontakt','kontaktTel','auftragsnr','meldungsnr','abnr','hersteller','materialTyp','materialort','abholDatum','kartons','pakete','beschreibung','anweisungen','ordner','ordnerNeu','bestellnr','bestelldaten','vgnr'])n[f]=o[f];
 n.kunde=Object.assign({},o.kunde);n.abhol=Object.assign({},o.abhol);n.id=base+'-d'+k;while(L.orders[n.id])n.id+='x';n.teil='Dusche '+k;n.teilVon=base;
 if(!o.teil&&o.status!=='abgeschlossen'){o.teil='Dusche 1';save(o)}
 save(n);return n}
-function missing(o){const m=[];const a=o.aufwand;if(o.art==='Abholung')return m;   // Abholung ist pauschal: keine Pflichtfelder
+function missing(o){const m=[];const a=o.aufwand;if(o.art==='Abholung'){if(!kartTxt(o))m.push('Anzahl Kartons');return m}   // Abholung ist pauschal: nur die Kartons
 if(!a.ankunft||!a.ende)m.push('Arbeitszeit (Ankunft und Fertig)');
 const dl=duList(o);for(const u of dl){const sx=dl.length>1?` (Dusche ${u.nr})`:'';if(!String(u.taetigkeiten||'').trim())m.push('Tätigkeiten'+sx);if(!u.loesung)m.push('Lösung'+sx)}if(!o.bezahlung)m.push('Bezahlung');
 if(o.folge.includes(FEHLER)&&!String(o.nochTun||'').trim())m.push('Anmerkung zur Fehlermeldung');if(o.art==='Ausmass'){if(!o.fotos.some(f=>f.typ==='vorher'&&!f.vid))m.push('Vorher-Foto')}else if(!o.fotos.some(f=>f.typ==='nachher'&&!f.vid))m.push('Nachher-Foto');if(!o.kunde.name)m.push('Kundenname');return m}
@@ -538,11 +556,11 @@ function folderBox(o){const f=o.ordner;const shown=f?f.split('/').slice(-2).join
 return`<div class="mut">Ablage in OneDrive</div><div class="folder"><code id="fold">${f?esc(shown):(auth==='ok'?'wird gesucht…':esc(L.cfg.kundenPfad+' / '+folderName(o)))}</code>${auth==='ok'?'<button class="btn plain" data-act="pickFolder">Ordner ändern</button>':''}</div>`}
 function tabRapport(o){const c=calc(o),done=o.status==='abgeschlossen',miss=missing(o),isAb=o.art==='Abholung';
 const sum=`<div class="sum">${o.art==='Abholung'?kv('Abholort',[o.abhol.name,abhAdr(o).join(', ')].filter(Boolean).map(esc).join('<br>')):kv('Kunde',esc(full(o))+(o.kunde.strasse?'<br>'+esc(o.kunde.strasse)+', '+esc(clean(o.kunde.plz+' '+o.kunde.ort)):''))}
-${kv('Auftrag',esc(o.art)+(o.teil?' · '+esc(o.teil):'')+(o.modell?' · '+esc(o.modell):''))}
+${kv('Auftrag',esc(o.art)+(o.teil?' · '+esc(o.teil):'')+(o.modell?' · '+esc(o.modell):''))}${isAb?kv('Eingeladen',esc(kartTxt(o))):''}
 ${isAb?'':kv('Arbeitszeit',esc(ivs(o).filter(iv=>iv.von).map(iv=>iv.von+'–'+(iv.bis||'…')).join(', '))+(o.aufwand.ankunft?' · ':'')+hf(c.arbH))}
 ${duList(o).map((u,j,all)=>(all.length>1?`<h3 class="dsum">${esc(u.label)}</h3>`:kv('Dusche',esc(u.name)))+kv('Lösung',esc(u.loesung))+kv('Tätigkeiten',u.taetigkeiten?'<span class="txt">'+esc(u.taetigkeiten)+'</span>':'')
-+kv('Material',u.material.filter(m=>m.bez||m.nr).map(m=>`${esc(m.menge||1)} ${esc(m.einheit||'×')} ${esc(m.bez)}${m.nr?' ('+esc(m.nr)+')':''}`).join('<br>'))
-+kv('Dienstleistungen',u.dienst.filter(m=>m.bez||m.code).map(m=>`${esc(m.menge||1)} × ${esc(m.bez||m.code)}`).join('<br>'))).join('')}
++kv('Dienstleistungen',u.dienst.filter(m=>m.bez||m.code).map(m=>`${esc(m.menge||1)} × ${esc(m.bez||m.code)}`).join('<br>'))
++kv('Material',u.material.filter(m=>m.bez||m.nr).map(m=>`${esc(m.menge||1)} ${esc(m.einheit||'×')} ${esc(m.bez)}${m.nr?' ('+esc(m.nr)+')':''}`).join('<br>'))).join('')}
 ${kv('Bezahlung',esc(o.bezahlung))}${kv('Techniker',esc(L.firma.techniker))}${kv('Fotos',o.fotos.length?`${o.fotos.filter(f=>f.typ==='vorher'&&!f.vid).length} vorher, ${o.fotos.filter(f=>f.typ==='nachher'&&!f.vid).length} nachher${nVid(o)?' · '+nVid(o)+(nVid(o)===1?' Video':' Videos'):''}`:'')}
 ${done?kv('Weiteres Vorgehen',esc(o.folge.join(', ')))+(o.folge.includes(FEHLER)&&o.nochTun?kv('Anmerkung zur Fehlermeldung','<span class="txt">'+esc(o.nochTun)+'</span>'):''):''}${done&&o.unterschrift&&o.unterschrift.bemerkung?kv(isAb?'Anmerkung zur Abholung':'Bemerkung Kunde','<span class="txt">'+esc(o.unterschrift.bemerkung)+'</span>'):''}</div>`;
 if(done){const ab=o.abgeschlossen||{};const zt=ab.zeit?new Date(ab.zeit):null;const wait=outSum[o.id]||[];const a=o.ablage;
@@ -568,7 +586,9 @@ const sigDraft={};   // Einsatz-ID -> {png,w,h,name,email,bemerkung}; bleibt bei
 const sd=o=>sigDraft[o.id]||(sigDraft[o.id]={});
 /* Abholung: keine Unterschrift, nur eine Bemerkung (Zusatzinfo) für den Rapport */
 function sigBox(o){const s=sd(o);
-if(o.art==='Abholung')return`<h2>Anmerkung zur Abholung <span class="mut" style="font:400 15px 'Source Sans 3',sans-serif">– optional, steht im Rapport</span></h2>
+if(o.art==='Abholung')return`<h2>Anzahl Kartons <span class="mut" style="font:400 15px 'Source Sans 3',sans-serif">– eingeladen, wird in die Montage übernommen</span></h2>
+<div class="karts">${cntKeys(o).map(k=>stepHtml(o,k)).join('')}</div>
+<h2>Anmerkung zur Abholung <span class="mut" style="font:400 15px 'Source Sans 3',sans-serif">– optional, steht im Rapport</span></h2>
 <textarea data-sig="bemerkung" style="min-height:80px" placeholder="z. B. Ware vollständig abgeholt, Verpackung beschädigt">${esc(s.bemerkung||'')}</textarea>`;
 return`<h2>Unterschrift Kunde <span class="mut" style="font:400 15px 'Source Sans 3',sans-serif">– freiwillig</span></h2>
 <label>Bemerkung Kunde (optional)<textarea data-sig="bemerkung" style="min-height:64px">${esc(s.bemerkung||'')}</textarea></label>
@@ -634,6 +654,7 @@ if(el.dataset.sig&&cur()){sd(cur())[el.dataset.sig]=el.value;return}
 const f=el.dataset.f;if(!f||!cur())return;const o=cur();setPath(o,f,el.value);if(f.startsWith('kunde.')&&o.ordnerNeu){o.ordner='';o.ordnerNeu=false}save(o);
 if(f==='dname'||/^duschen\.\d+\.name$/.test(f)){const t=document.querySelector('.dtab[aria-pressed="true"]');if(t)t.innerHTML=dLbl(duList(o)[Math.min(duSel[o.id]||0,o.duschen.length)].label)+(o.status==='abgeschlossen'?' ✓':'')}
 if(f.startsWith('kunde.'))delete akten[o.id];
+if(CNT[f]){if(el.value&&+el.value<0){o[f]='0';el.value='0';save(o)}kartSync(o)}
 if(f.startsWith('aufwand.'))updAufwand(o);
 if(f==='nr'||f==='kunde.name'||f==='kunde.vorname')renderHeader();
 if((f==='art'||f==='materialTyp')&&edit)render();
@@ -695,6 +716,7 @@ else{close();const n=duCopy(o);curId=n.id;tab='arbeiten';edit=false;render();scr
 case'duDel':{const j=+v;ask(`Dusche ${duList(o)[j].nr} entfernen?`,'Lösung, Tätigkeiten, Material und Dienstleistungen dieser Dusche werden gelöscht.','Entfernen',()=>{o.duschen.splice(j-1,1);duSel[o.id]=0;save(o);renumFam(L.orders[o.teilVon||o.id]);render()});break}
 case'finish':{const m=missing(o);if(m.length)ask('Trotzdem abschliessen?','Noch nicht ausgefüllt: '+m.join(', ')+'.','Abschliessen',()=>closeOrder(o));else closeOrder(o);break}
 case'sigClear':{const s=sd(o);delete s.png;delete s.ok;const c=$('#sig');if(c)c.getContext('2d').clearRect(0,0,c.width,c.height);sigRefresh(s);break}
+case'kart':{const k=b.dataset.f;if(!o||!CNT[k])break;const n=Math.max(0,(parseInt(cntOf(o,k),10)||0)+(+v));o[k]=String(n);save(o);kartSync(o);const y=scrollY;render();scrollTo(0,y);break}
 case'sigOk':{const s=sd(o);if(!s.png){toast('Bitte zuerst im weissen Feld unterschreiben');break}s.ok=true;sigRefresh(s);toast('Unterschrift übernommen');break}
 case'reopen':ask('Rapport wieder öffnen?','Der Einsatz wird wieder bearbeitbar.'+(o.unterschrift&&o.unterschrift.png?' Die Unterschrift wird entfernt und muss neu eingeholt werden.':'')+' Bereits abgelegte Dateien in OneDrive bleiben, bis Sie erneut abschliessen.','Wieder öffnen',()=>{const u=o.unterschrift;if(u)sigDraft[o.id]={name:u.name,email:u.email,bemerkung:u.bemerkung};o.status='offen';o.unterschrift=null;o.abgeschlossen=null;save(o);render()});break;
 case'reablage':{const blob=await pdfBlob(o);if(blob)await ablegen(o,blob);break}
@@ -774,7 +796,7 @@ y+=Math.max(21,LH);d.setDrawColor(...RED);d.setLineWidth(.8);d.line(M,y,W-M,y);y
 const k=o.kunde,A=o.abhol,isAb=o.art==='Abholung',half=(CW-8)/2;font(11.5,'bold',WINE);d.text(isAb?'Abholort':'Kunde / Objekt',M,y);d.text('Auftrag',M+half+8,y);y+=6.5;
 const y1=kvCol(M,half,isAb?[['Name',A.name],['Adresse',abhAdr(o).join('\n')],['Telefon',A.tel],['E-Mail',A.email],['Für Kunde',full(o)]]
 :[['Name',full(o)],['Adresse',[k.strasse,clean(k.plz+' '+k.ort)].filter(Boolean).join('\n')],['Telefon',k.tel],['E-Mail',k.email],['Kontakt',[o.kontakt,o.kontaktTel].filter(Boolean).join(', ')]],y);
-const y2=kvCol(M+half+8,half,[['Auftragsart',o.art],isAb?['','']:['Material',matTxt(o)],['Datum',dLong(o.datum)],['Debitor-Best.-Nr.',o.bestellnr],['Bestelldaten',o.bestelldaten],['Vg.-Nr. Ware',o.vgnr],['Auftrags-Nr.',o.auftragsnr],['Meldungs-Nr.',o.meldungsnr],['AB-Nr.',o.abnr],['Hersteller',o.hersteller],['Modell',o.modell],['Dusche',multi?'':o.dname],['Lösung',multi?'':o.loesung],['Duschen',multi?String(dl.length):''],['Bezahlung',o.bezahlung],['Techniker',F.techniker]],y);
+const y2=kvCol(M+half+8,half,[['Auftragsart',o.art],isAb?['Eingeladen',kartTxt(o)]:['Material',matTxt(o)],['Datum',dLong(o.datum)],['Debitor-Best.-Nr.',o.bestellnr],['Bestelldaten',o.bestelldaten],['Vg.-Nr. Ware',o.vgnr],['Auftrags-Nr.',o.auftragsnr],['Meldungs-Nr.',o.meldungsnr],['AB-Nr.',o.abnr],['Hersteller',o.hersteller],['Modell',o.modell],['Dusche',multi?'':o.dname],['Lösung',multi?'':o.loesung],['Duschen',multi?String(dl.length):''],['Bezahlung',o.bezahlung],['Techniker',F.techniker]],y);
 y=Math.max(y1,y2)+1;
 if(o.beschreibung){sec('Auftrag');para(o.beschreibung)}
 if(!isAb){   // Abholung ist pauschal: ohne Arbeitszeit
@@ -789,9 +811,9 @@ for(const u of dl){const mat=u.material.filter(m=>m.bez||m.nr),dn=u.dienst.filte
 if(multi){sec(u.label);if(u.loesung){font(8.5,'normal',GREY);d.text('Lösung',M,y);font(10);d.text(u.loesung,M+32,y);y+=6}
 need(10);font(8.5,'normal',GREY);d.text('Ausgeführte Arbeiten',M,y);y+=4.7;para(u.taetigkeiten)}
 else if(!isAb||String(u.taetigkeiten||'').trim()){sec('Ausgeführte Arbeiten');para(u.taetigkeiten)}
-if(mat.length||dn.length){if(multi)y+=4;else sec(mat.length&&dn.length?'Material & Dienstleistungen':mat.length?'Material':'Dienstleistungen');
-const hasNr=mat.some(m=>m.nr);   // Codes der Dienstleistungen erscheinen nicht im Rapport
-table(['Art.-Nr.','Bezeichnung','Menge'],[...mat.map(m=>[m.nr,m.bez||m.nr,mg(m)]),...dn.map(m=>['',m.bez||m.code,m.menge||'1'])],hasNr?[38,CW-64,26]:[0,CW-26,26])}}
+if(mat.length||dn.length){if(multi)y+=4;else sec(mat.length&&dn.length?'Dienstleistungen & Material':mat.length?'Material':'Dienstleistungen');
+const hasNr=mat.some(m=>m.nr);   // Codes der Dienstleistungen erscheinen nicht im Rapport; Dienstleistungen vor Material
+table(['Art.-Nr.','Bezeichnung','Menge'],[...dn.map(m=>['',m.bez||m.code,m.menge||'1']),...mat.map(m=>[m.nr,m.bez||m.nr,mg(m)])],hasNr?[38,CW-64,26]:[0,CW-26,26])}}
 if(o.folge.length){sec('Weiteres Vorgehen');para(o.folge.join(', '));
 if(o.nochTun&&o.folge.includes(FEHLER)){y+=2;need(10);font(8.5,'normal',GREY);d.text('Anmerkung zur Fehlermeldung',M,y);y+=4.7;para(o.nochTun)}}
 /* Unterschrift (bei Abholung nur die Bemerkung) */
@@ -825,7 +847,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=18;
+const APPV=19;
 if('serviceWorker' in navigator&&location.protocol==='https:'){
 const hadSW=!!navigator.serviceWorker.controller;let newV=false;
 const idle=()=>!syncing&&!$('#ov').classList.contains('on')&&!Object.values(sigDraft).some(s=>s&&s.png)&&!(document.activeElement&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName));

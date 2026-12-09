@@ -157,6 +157,13 @@ fieldset:disabled{opacity:.75}
 .adr>span{line-height:1.4}
 .kv .adr{margin-top:4px}
 .abd{margin-top:6px;color:var(--mut);font-size:15px}
+/* Zähler Kartons / Pakete: − Zahl + */
+.karts{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:8px}
+.kart{display:inline-flex;align-items:center;gap:6px}
+.kart .btn{min-width:46px;min-height:46px;padding:0;font-size:24px;line-height:1;justify-content:center}
+.kart input{width:70px;min-height:46px;text-align:center;font-size:19px;font-weight:700;padding:6px 4px;-moz-appearance:textfield}
+.kart input::-webkit-outer-spin-button,.kart input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.kv .kart .kl,.kart .kl{color:var(--ink);font-weight:600;margin-left:2px}
 .lnk{background:none;border:0;padding:0;margin-left:6px;font:inherit;font-weight:600;color:var(--wine2);text-decoration:underline;cursor:pointer}
 .navs{display:flex;gap:8px;flex:none}
 .kv a.nav{display:block;flex:none;width:44px;height:44px;border-radius:11px;box-shadow:0 2px 6px rgba(14,95,134,.22)}

@@ -15,8 +15,10 @@
    bei "Fehlermeldung Hersteller" Feld "was muss noch getan werden";
    Unterschrift übernehmen / löschen; Abholung ohne Unterschrift, Arbeitszeit und Tätigkeiten.
    Version 18: Aufwand nur Start und Stopp (kein Weiterarbeiten); Duschen-Reiter als Karteikarten am Rahmen der Lösung;
-   App lädt neue Versionen selbst (APPV in app.js gleich halten). */
-const VERSION = 'rapport-ac-18';
+   App lädt neue Versionen selbst (APPV in app.js gleich halten).
+   Version 19: Anzahl Kartons / Pakete mit + und − (Abholung zählt, Montage/Service übernimmt, von Hand änderbar);
+   Materialstandort nur als Stichwort; Dienstleistungen vor Material. */
+const VERSION = 'rapport-ac-19';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg', './apple-maps.svg',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
