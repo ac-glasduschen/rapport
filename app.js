@@ -766,8 +766,8 @@ const closed=o.status==='abgeschlossen'&&tab!=='rapport'&&tab!=='verlauf';
 const body={einsatz:tabEinsatz,verlauf:tabVerlauf,aufwand:tabAufwand,arbeiten:tabArbeiten,fotos:tabFotos,rapport:tabRapport}[tab](o);
 $('#main').innerHTML=(closed?`<div class="warn">Dieser Rapport ist abgeschlossen. Für Änderungen im Reiter „Rapport“ auf „Wieder öffnen“ tippen.</div>`:'')+`<fieldset ${closed?'disabled':''}>${body}</fieldset>`;
 fillImgs();if(tab==='rapport'){autoFolder(o);if(o.status!=='abgeschlossen')setupSig(o)}}
-/* ---------- KI-Helfer (Version 39): Knopf unten rechts öffnet Claude (App oder claude.ai), auf Wunsch mit den Angaben des offenen Auftrags ---------- */
-const KI_URL='https://claude.ai/new',KI_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 2.5l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="currentColor"/><path d="M18.5 14l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9z" fill="currentColor"/></svg>';
+/* ---------- KI-Helfer (Version 39; Symbol ab Version 41 wie das Claude-Zeichen, von Hand nachgezeichnet): Knopf unten rechts öffnet Claude (App oder claude.ai), auf Wunsch mit den Angaben des offenen Auftrags ---------- */
+const KI_URL='https://claude.ai/new',KI_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12L12 1.8M12 12L7.83 4.48M12 12L3.6 6.75M12 12L3.21 11.69M12 12L2.82 16.68M12 12L7.3 18.96M12 12L11.32 21.68M12 12L15.9 20M12 12L20.27 17.79M12 12L20.47 12.74M12 12L20.88 7.86M12 12L16.74 4.7" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg>';
 function kiTxt(o){const k=o.kunde||{},z=[o.zeitVon,o.zeitBis].filter(Boolean).join('–'),ort=[k.plz,k.ort].filter(Boolean).join(' ');
 const l=[`Auftrag ${o.nr||''} – ${o.art||''}`.replace(/\s+–\s*$/,''),o.datum?`Termin: ${dShort(o.datum)}${z?', '+z+' Uhr':''}`:'',
 full(o)?`Kunde: ${full(o)}${ort?', '+ort:''}`:'',o.hersteller?'Hersteller: '+o.hersteller:'',o.modell?'Modell: '+o.modell:'',
@@ -1091,7 +1091,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=40;
+const APPV=41;
 /* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung) */
 try{const pv=+localStorage.getItem('rapport-ac-appv')||0;if(pv<APPV&&(pv||(navigator.serviceWorker&&navigator.serviceWorker.controller)))setTimeout(()=>toast('App aktualisiert – Version '+APPV),700);localStorage.setItem('rapport-ac-appv',String(APPV))}catch(e){}
 if('serviceWorker' in navigator&&location.protocol==='https:'){
