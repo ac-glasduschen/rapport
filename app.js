@@ -127,6 +127,12 @@ const kartTxt=o=>cntKeys(o).map(k=>cntOf(o,k)?cntWort(k,cntOf(o,k)):'').filter(B
 function kartSync(o){if(o.art!=='Abholung'||!o.nr||o.sammel||hasLad(o))return;   // Sammel-Abholung (Ware für mehrere Aufträge): Total nicht verteilen
 for(const x of Object.values(L.orders))if(x.nr===o.nr&&x.art!=='Abholung'&&x.status!=='abgeschlossen'){let ch=false;
 for(const k of Object.keys(CNT)){const n=String(o[k]||'').trim();if(n&&String(x[k]||'').trim()!==n){x[k]=n;ch=true}}if(ch)save(x)}}
+/* Version 47: Zahlen fest in den Folgeauftrag schreiben (nicht nur grau anzeigen). Jeder offene Montage-/Service-Auftrag mit
+   derselben Nummer bekommt in leere Felder die Zahl aus der Abholung bzw. aus der Zeile der Ladeliste – 1:1, auch wenn der
+   Auftrag erst später vom PC kommt. Läuft nach jedem Abgleich. Eine eigene Zahl im Auftrag (auch 0) bleibt stehen. */
+function cntFill(){let n=0;for(const o of Object.values(L.orders)){if(o.art==='Abholung'||!o.nr||o.status==='abgeschlossen')continue;let ch=false;
+for(const k of Object.keys(CNT))if(!String(o[k]||'').trim()){const v=cntOf(o,k);if(v){o[k]=v;ch=true}}
+if(ch){save(o);n++}}return n}
 /* Zähler mit − / + und Zahlenfeld; leer = aus der Abholung übernommen (als graue Zahl sichtbar) */
 const stepHtml=(o,k)=>{const v=String(o[k]||'').trim(),fb=v?'':cntOf(o,k);
 return`<div class="kart"><button class="btn ghost" data-act="kart" data-f="${k}" data-v="-1" aria-label="Ein ${CNT[k][0]} weniger">−</button><input type="number" inputmode="numeric" min="0" data-f="${k}" value="${esc(v)}" placeholder="${esc(fb||'0')}" aria-label="Anzahl ${CNT[k][1]}"><button class="btn ghost" data-act="kart" data-f="${k}" data-v="1" aria-label="Ein ${CNT[k][0]} mehr">+</button><span class="kl">${CNT[k][1]}</span></div>`};
@@ -265,6 +271,7 @@ if(!L.orders[id]||!m||m.mod!==it.lastModifiedDateTime){
 let v;try{v=JSON.parse(await readText(ordersDir()+'/'+it.name))}catch(e){if(e&&e.code==='login')throw e;continue}
 if(!v||typeof v!=='object')continue;L.orders[id]=norm(v,id);L.meta[id]={mod:it.lastModifiedDateTime};changed=true}}
 for(const id of Object.keys(L.orders))if(L.meta[id]&&!seen.has(id)&&!L.dirty[id]){delete L.orders[id];delete L.meta[id];changed=true}
+if(cntFill())changed=true;   // Kartons/Pakete aus Abholung/Ladeliste fest übernehmen (Version 47)
 await pullSettings();
 persist();lastSync=Date.now();setSync(Object.keys(L.dirty).length?'busy':'ok');
 if(changed)softRender();
@@ -1098,7 +1105,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=46;
+const APPV=47;
 /* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung);
    nach dem Knopf «Aktualisieren» melden, dass neu geladen wurde */
 try{const pv=+localStorage.getItem('rapport-ac-appv')||0,rf=sessionStorage.getItem('rapport-ac-refresh');sessionStorage.removeItem('rapport-ac-refresh');
@@ -1127,5 +1134,5 @@ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadSW||newV
 navigator.serviceWorker.register('sw.js').then(reg=>{swReg=reg;
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reg.update().catch(()=>{});tryReload()});
 setInterval(()=>{reg.update().catch(()=>{});tryReload()},5*60e3)}).catch(()=>{})}
-window.rapportDebug={L:()=>L,ki:id=>kiTxt(L.orders[id]),makePdf:id=>makePdf(L.orders[id]),send:()=>sendSt,mailto:url=>sendSt&&mailtoUrl(sendSt,url),sig:()=>mailSig(),inject:o=>{const n=norm(o,o.id);L.orders[n.id]=n;persist();render()},folderName:id=>folderName(L.orders[id]),match:(id,list)=>matchKunden(L.orders[id],list),put:(p,b,t)=>putFile(p,b,t),del:p=>gfetch(pathUrl(p),{method:'DELETE'}).then(r=>r.status),g:(u,opt)=>gfetch(u,opt),path:pathUrl,list:p=>listChildren(p),odScan:id=>odScan(L.orders[id]),odShow:(id,items)=>{odSt={oid:id,busy:false,sel:new Set(),typ:'vorher',items,root:odRoot(L.orders[id])};odDraw()}};
+window.rapportDebug={L:()=>L,fill:()=>cntFill(),ki:id=>kiTxt(L.orders[id]),makePdf:id=>makePdf(L.orders[id]),send:()=>sendSt,mailto:url=>sendSt&&mailtoUrl(sendSt,url),sig:()=>mailSig(),inject:o=>{const n=norm(o,o.id);L.orders[n.id]=n;persist();render()},folderName:id=>folderName(L.orders[id]),match:(id,list)=>matchKunden(L.orders[id],list),put:(p,b,t)=>putFile(p,b,t),del:p=>gfetch(pathUrl(p),{method:'DELETE'}).then(r=>r.status),g:(u,opt)=>gfetch(u,opt),path:pathUrl,list:p=>listChildren(p),odScan:id=>odScan(L.orders[id]),odShow:(id,items)=>{odSt={oid:id,busy:false,sel:new Set(),typ:'vorher',items,root:odRoot(L.orders[id])};odDraw()}};
 }
