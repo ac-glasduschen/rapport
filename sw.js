@@ -44,8 +44,9 @@
    Version 39: KI-Helfer – runder Knopf unten rechts öffnet Claude, auf Wunsch mit den Angaben des offenen Auftrags.
    Version 40: Suche unten in der Mitte, Tage links schmal, Heute/Verlauf/Abgleich ganz rechts; KI-Knopf oben rechts neben dem OneDrive-Status.
    Version 41: KI-Knopf mit dem Claude-Zeichen (orange Strahlen) zum Anschauen.
-   Version 42: Tages-Regler grösser, Suche schmaler; KI-Knopf wieder blau mit Sternchen, ganz rechts in der Kopfzeile. */
-const VERSION = 'rapport-ac-42';
+   Version 42: Tages-Regler grösser, Suche schmaler; KI-Knopf wieder blau mit Sternchen, ganz rechts in der Kopfzeile.
+   Version 43: Logo im Hintergrund in der Bildschirmmitte statt unten rechts. */
+const VERSION = 'rapport-ac-43';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg', './apple-maps.svg',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js', './drops.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];

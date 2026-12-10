@@ -10,7 +10,7 @@
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:17px/1.45 "Source Sans 3",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%;min-height:100vh}
-body::before{content:"";position:fixed;right:-6vw;bottom:-4vh;width:min(760px,90vw);aspect-ratio:440/234;background:url(logo.png) no-repeat center/contain;opacity:.09;pointer-events:none;z-index:0}
+body::before{content:"";position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(760px,86vw,140vh);aspect-ratio:440/234;background:url(logo.png) no-repeat center/contain;opacity:.09;pointer-events:none;z-index:0}
 .banner{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:light-dark(#fff,#122028);border:1px solid var(--line);border-left:5px solid #3EA6C8;border-radius:16px;padding:12px 16px;margin-bottom:14px;box-shadow:var(--shadow)}
 .banner.warn2{border-left-color:#e0a72a}
 .banner p{margin:0;flex:1 1 240px}
