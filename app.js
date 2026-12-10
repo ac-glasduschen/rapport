@@ -952,9 +952,9 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=24;
-/* nach einem Update kurz melden, welche Version jetzt läuft */
-try{const pv=+localStorage.getItem('rapport-ac-appv')||0;if(pv&&pv<APPV)setTimeout(()=>toast('App aktualisiert – Version '+APPV),700);localStorage.setItem('rapport-ac-appv',String(APPV))}catch(e){}
+const APPV=25;
+/* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung) */
+try{const pv=+localStorage.getItem('rapport-ac-appv')||0;if(pv<APPV&&(pv||(navigator.serviceWorker&&navigator.serviceWorker.controller)))setTimeout(()=>toast('App aktualisiert – Version '+APPV),700);localStorage.setItem('rapport-ac-appv',String(APPV))}catch(e){}
 if('serviceWorker' in navigator&&location.protocol==='https:'){
 const hadSW=!!navigator.serviceWorker.controller;let newV=false;
 const idle=()=>!syncing&&!$('#ov').classList.contains('on')&&   // Entwürfe (Unterschrift, Anmerkung) sind gespeichert und überstehen das Neuladen

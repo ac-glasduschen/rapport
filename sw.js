@@ -26,8 +26,9 @@
    Version 22: Fotos auch aus dem OneDrive-Kundenordner übernehmen; Bezahlung "Abrechnung über Hersteller";
    Tagesüberschrift in der Liste grösser.
    Version 23: Verlauf = alle Einsätze nach Datum, heute oben, ältere durch Hochscrollen; 'erledigt' statt 'überfällig'.
-   Version 24: im Verlauf Hinweis '▲ frühere Einsätze' über heute; Meldung nach einem Update. */
-const VERSION = 'rapport-ac-24';
+   Version 24: im Verlauf Hinweis '▲ frühere Einsätze' über heute; Meldung nach einem Update.
+   Version 25: Update-Meldung auch beim ersten Update. */
+const VERSION = 'rapport-ac-25';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg', './apple-maps.svg',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
