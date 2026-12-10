@@ -17,7 +17,7 @@ const CODES=[['ABHOLUNG','Abholung'],['AUSMASS','Ausmass'],['SCHADENAUFNAHME','S
 const EINH=['Stk','m','m²','Set','Pack','Tube','h','Pauschal'];
 const FOLGE=['Erledigt','Neuer Termin','Offerte','Bestellung','Lieferung','Fehlermeldung Hersteller'];
 const FEHLER='Fehlermeldung Hersteller';   // bei dieser Wahl öffnet sich das Feld "was muss noch getan werden" (nochTun)
-const DIENST=['Abholung im Baumarkt','Silikonfugen ersetzen','Silikonfugen neu (ohne Ersetzen)','Dichtungen ersetzen','Rollen ersetzen','Montage','Demontage','Entsorgung','Elysion Wasserfilter installieren'];
+const DIENST=['Abholung im Baumarkt','Silikonfugen ersetzen','Silikonfugen neu (ohne Ersetzen)','Dichtungen ersetzen','Rollen ersetzen','Montage','Demontage','Entsorgung'];   // Elysion-Wasserfilter erst, wenn es dafür Aufträge gibt
 const GLAS=['ESG klar','ESG klar, eisenarm','ESG satiniert','ESG mit Beschichtung','VSG klar'];
 const DICKE=['6 mm','8 mm','10 mm','12 mm'];
 const SILIKON=['transparent','weiss','grau','bahamabeige','jasmin','manhattan'];
@@ -206,7 +206,10 @@ const online=()=>navigator.onLine!==false;
 /* ---------- Abgleich der Aufträge ---------- */
 let syncing=false,syncAgain=false,lastSync=0;
 function setSync(s){if(s)sync=s;const t={ok:'Mit OneDrive abgeglichen',busy:'Gleicht ab…',offline:'Offline – auf dem iPad gesichert',lokal:'Nur auf diesem Gerät',login:'Anmeldung nötig',fehler:'OneDrive-Fehler'}[sync]||'';
-const el=$('#sync');if(el){el.dataset.s=sync==='login'?'offline':sync==='fehler'?'fehler':sync;el.querySelector('span').textContent=t;el.title=t}}
+const el=$('#sync');if(el){el.dataset.s=sync==='login'?'offline':sync==='fehler'?'fehler':sync;
+const need=sync==='login'&&auth!=='aus';el.classList.toggle('need',need);   // kleines Schild "Anmelden" statt grossem Hinweis
+if(need){el.dataset.act='login';el.setAttribute('role','button')}else{el.removeAttribute('data-act');el.removeAttribute('role')}
+el.querySelector('span').textContent=need?(auth==='erneuern'?'Neu anmelden':'Anmelden'):t;el.title=need?'Mit Microsoft anmelden – Abgleich mit OneDrive':t}}
 async function syncAll(){
 if(auth!=='ok'){setSync(auth==='aus'?'lokal':'login');return}
 if(!online()){setSync('offline');return}
@@ -228,7 +231,7 @@ persist();lastSync=Date.now();setSync(Object.keys(L.dirty).length?'busy':'ok');
 if(changed)softRender();
 }catch(e){setSync(e&&e.code==='login'?'login':e&&e.code==='net'?'offline':'fehler');if(e&&e.code==='graph')console.warn('Graph',e.status)}
 syncing=false;
-if(syncAgain){syncAgain=false;setTimeout(syncAll,300)}else processOutbox()}
+if(syncAgain){syncAgain=false;setTimeout(syncAll,300)}else{processOutbox();prefetchPdfs()}}
 async function pushOrder(id){const o=L.orders[id];if(!o){delete L.dirty[id];return}const snap=stable(o);
 const res=await putFile(ordersDir()+'/'+id+'.json',new Blob([snap],{type:'application/json'}),'application/json');
 L.meta[id]={mod:res.lastModifiedDateTime};if(stable(L.orders[id])===snap)delete L.dirty[id];persist()}
@@ -328,36 +331,37 @@ document.querySelectorAll('video[data-video]').forEach(async v=>{const id=v.data
 function renderHeader(){
 const right=`<div class="sync" id="sync"><span></span><i></i></div>`;
 if(view==='list'){$('#hd').innerHTML=`<div class="wrap bar"><button class="ib" data-act="settings" aria-label="Einstellungen"><img class="logo" src="logo.png" alt="AC Corso Glas-Duschen"></button><h1>Einsätze</h1>${right}</div>`}
-else{const o=cur();const tabs=[['einsatz','Einsatz'],['verlauf','Verlauf'],['aufwand','Aufwand'],['arbeiten','Arbeiten'],['fotos',`Fotos (${o.fotos.length})`],['rapport','Rapport']];
+else{const o=cur();const tabs=[['einsatz','Einsatz'],['aufwand','Aufwand'],['arbeiten','Arbeiten'],['fotos',`Fotos (${o.fotos.length})`],['rapport','Rapport'],['verlauf','History']];
 $('#hd').innerHTML=`<div class="wrap bar"><button class="ib" data-act="back" aria-label="Zurück">${IC.back}</button><h1>${esc(o.nr||'Neuer Einsatz')}<small>${esc(nameVn(o))}${o.teil?' · '+esc(o.teil)+(o.dname?' – '+esc(o.dname):''):''}</small></h1>${right}</div>
 <div class="wrap tabs" role="tablist">${tabs.map(([k,t])=>`<button role="tab" data-act="tab" data-v="${k}" aria-selected="${tab===k}">${esc(t)}</button>`).join('')}</div>`}
 setSync()}
 function bannerHtml(){const wait=Object.values(outSum).reduce((a,b)=>a+b.length,0);let h='';
 if(auth==='aus')h+=`<div class="banner"><p><b>Nur auf diesem Gerät.</b> Die Verbindung zu OneDrive ist noch nicht eingerichtet.</p></div>`;
-else if(auth==='abgemeldet')h+=`<div class="banner"><p><b>Mit Microsoft anmelden</b>, damit Aufträge und Rapporte mit OneDrive abgeglichen werden.</p><button class="btn" data-act="login">Anmelden</button></div>`;
-else if(auth==='erneuern')h+=`<div class="banner warn2"><p><b>Anmeldung abgelaufen.</b> Alles ist auf dem iPad gesichert. Kurz neu anmelden, dann wird abgeglichen.</p><button class="btn" data-act="login">Neu anmelden</button></div>`;
+/* Anmelden: nur noch das kleine Schild oben rechts (setSync) */
 if(wait)h+=`<div class="banner warn2"><p>${wait} ${wait===1?'Datei wartet':'Dateien warten'} auf die Ablage in OneDrive.</p>${auth==='ok'&&online()?'<button class="btn plain" data-act="retryOut">Jetzt hochladen</button>':''}</div>`;
 return h}
 function renderBanner(){const b=$('#banner');if(b)b.innerHTML=bannerHtml();setSync()}
 function renderList(){
 const today=iso(new Date());const q=(L.ui.q||'').toLowerCase().trim();
-let list=Object.values(L.orders).filter(o=>L.ui.filter==='alle'||o.status===L.ui.filter);
+/* Version 21: kein Filter Offen/Abgeschlossen und kein "Neuer Einsatz" mehr (Einsätze kommen vom PC).
+   Ein Tag: alle Einsätze dieses Tages. "Verlauf": zuerst alle offenen Einsätze nach Datum, darunter die abgeschlossenen (neueste zuerst).
+   Tage wechseln, Heute und Verlauf stehen unten am Bildschirmrand. */
+let list=Object.values(L.orders);
 if(L.ui.day)list=list.filter(o=>o.datum===L.ui.day);
 if(q)list=list.filter(o=>[o.nr,o.auftragsnr,o.meldungsnr,o.abnr,o.bestellnr,o.bestelldaten,o.vgnr,o.abhol.name,o.abhol.ort,o.kunde.name,o.kunde.vorname,o.kunde.ort,o.kunde.strasse,o.beschreibung,o.modell,o.hersteller].join(' ').toLowerCase().includes(q));
-const desc=L.ui.filter==='abgeschlossen';
-list.sort((a,b)=>(((a.datum||'9')+(a.zeitVon||'99')).localeCompare((b.datum||'9')+(b.zeitVon||'99'))||((a.art==='Abholung'?0:1)-(b.art==='Abholung'?0:1)))*(desc?-1:1));
-const groups=[];for(const o of list){const g=groups[groups.length-1];if(g&&g.d===o.datum)g.l.push(o);else groups.push({d:o.datum,l:[o]})}
-const dayLbl=L.ui.day?(L.ui.day===today?'Heute, ':'')+dLong(L.ui.day):'Alle Tage';
-const counts={offen:0,abgeschlossen:0};for(const o of Object.values(L.orders))counts[o.status]=(counts[o.status]||0)+1;
+const key=o=>(o.datum||'9')+(o.zeitVon||'99'),abFirst=o=>o.art==='Abholung'?0:1,asc=(a,b)=>key(a).localeCompare(key(b))||abFirst(a)-abFirst(b);
+const grp=l=>{const g=[];for(const o of l){const x=g[g.length-1];if(x&&x.d===o.datum)x.l.push(o);else g.push({d:o.datum,l:[o]})}return g};
+const gHtml=gs=>gs.map(g=>{const late=g.d&&g.d<today&&g.l.some(o=>o.status!=='abgeschlossen');return`<div class="grp ${late?'late':''}">${g.d===today?'Heute · ':''}${esc(dLong(g.d))}${late?' · überfällig':''}</div>${g.l.map(card).join('')}`}).join('');
+const done=o=>o.status==='abgeschlossen';
+const body=L.ui.day?gHtml(grp(list.slice().sort(asc)))
+:gHtml(grp(list.filter(o=>!done(o)).sort(asc)))+(list.some(done)?`<h2 class="sec">Abgeschlossen</h2>`+gHtml(grp(list.filter(done).sort((a,b)=>asc(b,a)))):'');
+const dayLbl=L.ui.day?(L.ui.day===today?'Heute, ':'')+dLong(L.ui.day):'Alle Einsätze';
 $('#main').innerHTML=`<div id="banner">${bannerHtml()}</div>
-<div class="tools"><label class="search" aria-label="Suchen">${IC.search}<input id="q" type="search" placeholder="Name, Ort, Nummer, Modell…" value="${esc(L.ui.q||'')}"></label>
-<div class="seg" role="group" aria-label="Status">${[['offen',`Offen (${counts.offen})`],['abgeschlossen','Abgeschlossen'],['alle','Alle']].map(([k,t])=>`<button data-act="filter" data-v="${k}" aria-pressed="${L.ui.filter===k}">${t}</button>`).join('')}</div></div>
-<div class="days"><button class="sq" data-act="day" data-v="-1" aria-label="Vorheriger Tag">${IC.l}</button><button class="sq" data-act="day" data-v="1" aria-label="Nächster Tag">${IC.r}</button>
-<span class="lbl">${esc(dayLbl)}</span><button class="chip" data-act="today" aria-pressed="${L.ui.day===today}">Heute</button><button class="chip" data-act="allDays" aria-pressed="${!L.ui.day}">Alle Tage</button>${auth==='ok'?`<button class="sq" data-act="sync" aria-label="Mit OneDrive abgleichen">${IC.sync}</button>`:''}</div>
-${groups.length?groups.map(g=>`<div class="grp ${g.d&&g.d<today&&L.ui.filter==='offen'?'late':''}">${g.d===today?'Heute · ':''}${esc(dLong(g.d))}${g.d&&g.d<today&&L.ui.filter==='offen'?' · überfällig':''}</div>${g.l.map(card).join('')}`).join('')
-:`<div class="empty">${Object.keys(L.orders).length?'Keine Einsätze für diese Auswahl.':'Noch keine Einsätze.<br>Leiten Sie Claude eine Auftrags-Mail weiter, oder tippen Sie unten auf „Neuer Einsatz“.'}</div>`}
+<div class="tools"><label class="search" aria-label="Suchen">${IC.search}<input id="q" type="search" placeholder="Name, Ort, Nummer, Modell…" value="${esc(L.ui.q||'')}"></label></div>
+${list.length?body:`<div class="empty">${Object.keys(L.orders).length?'Keine Einsätze für diese Auswahl.':'Noch keine Einsätze. Neue Einsätze kommen vom PC über OneDrive.'}</div>`}
 ${Object.keys(L.orders).some(id=>id.startsWith('demo-'))?'<p class="sample">Einsätze mit Nummer „Beispiel“ sind erfundene Musterdaten zum Ausprobieren.</p>':''}
-<button class="fab" data-act="new">+ Neuer Einsatz</button>`}
+<nav class="daybar" aria-label="Tage"><div class="wrap days"><button class="sq" data-act="day" data-v="-1" aria-label="Vorheriger Tag">${IC.l}</button><span class="lbl"><span class="lg">${esc(dayLbl)}</span><span class="sh">${esc(L.ui.day?(L.ui.day===today?'Heute':dShort(L.ui.day)):'Alle')}</span></span><button class="sq" data-act="day" data-v="1" aria-label="Nächster Tag">${IC.r}</button>
+<span class="grow"></span><button class="chip" data-act="today" aria-pressed="${L.ui.day===today}">Heute</button><button class="chip" data-act="allDays" aria-pressed="${!L.ui.day}">Verlauf</button>${auth==='ok'?`<button class="sq" data-act="sync" aria-label="Mit OneDrive abgleichen">${IC.sync}</button>`:''}</div></nav>`}
 function card(o){const done=o.status==='abgeschlossen';const adr=o.art==='Abholung'?[o.abhol.name,...abhAdr(o)].filter(Boolean).join(', '):[o.kunde.strasse,clean(`${o.kunde.plz} ${o.kunde.ort}`)].filter(Boolean).join(', ');
 const wait=(outSum[o.id]||[]).length,fl=o.folge.filter(x=>x!=='Erledigt');
 return`<button class="card ${done?'done':''}" data-act="open" data-id="${esc(o.id)}"><span class="kind">${kindHtml(o.art)}</span>
@@ -408,10 +412,12 @@ const k=o.kunde,adr=[k.strasse,clean(`${k.plz} ${k.ort}`)].filter(Boolean);
 const telA=t=>t?`<a href="tel:${esc(t.replace(/[^\d+]/g,''))}">${esc(t)}</a>`:'',mailA=m=>m?`<a href="mailto:${esc(m)}">${esc(m)}</a>`:'';
 const nums=kv('Einsatz-Nr.',esc(o.nr))+kv('Debitor-Bestell-Nr.',esc(o.bestellnr))+kv('Bestelldaten',esc(o.bestelldaten))+kv('Vg.-Nr. Ware',esc(o.vgnr))+kv('Meldungs-Nr.',esc(o.meldungsnr))+kv('Auftragsnummer',esc(o.auftragsnr))+kv('AB-Nummer',esc(o.abnr));
 let cols;const closed=o.status==='abgeschlossen';
+const pdfBox=o=>`<h2 style="margin-top:22px">Auftrag (PDF)</h2><div id="apdf">${apdfHtml(o)}</div>`;
 if(o.art==='Abholung'){   // Abholung: links der Einsatz, rechts nur der Abholort (Fachmarkt)
 const A=o.abhol;
-cols=`<div><h2>Einsatz</h2>${kv('Auftragsart','Abholung')}${cntKeys(o).map(k=>kv('Anzahl '+CNT[k][1],closed?(o[k]?`<b>${esc(cntWort(k,o[k]))}</b>`:''):`<div class="karts">${stepHtml(o,k)}</div>`)).join('')}${nums}${kv('Hersteller',esc(o.hersteller))}${kv('Modell',esc(o.modell))}</div>
-<div><h2>Abholort</h2>${kv('Name',esc(A.name)||'<span class="mut">noch offen</span>')}${kv('Adresse',adrHtml(abhAdr(o)))}${kv('Telefon',telA(A.tel))}${kv('E-Mail',mailA(A.email))}</div>`}
+// Reihenfolge (Wunsch Toni): Auftragsart, Hersteller, Nummern, Modell (leer = noch offen), Anzahl Kartons zuunterst
+cols=`<div><h2>Einsatz</h2>${kv('Auftragsart','Abholung')}${kv('Hersteller',esc(o.hersteller))}${nums}${kv('Modell',esc(o.modell)||'<span class="mut">noch offen</span>')}${cntKeys(o).map(k=>kv('Anzahl '+CNT[k][1],closed?(o[k]?`<b>${esc(cntWort(k,o[k]))}</b>`:''):`<div class="karts">${stepHtml(o,k)}</div>`)).join('')}</div>
+<div><h2>Abholort</h2>${kv('Name',esc(A.name)||'<span class="mut">noch offen</span>')}${kv('Adresse',adrHtml(abhAdr(o)))}${kv('Telefon',telA(A.tel))}${kv('E-Mail',mailA(A.email))}${pdfBox(o)}</div>`}
 else{   // links der Einsatz, rechts Kunde / Objektadresse
 const ab=abhOf(o),mo=matOrt(o),kt=kartTxt(o);
 const openBtn=(x,t)=>x?` <button class="lnk" data-act="open" data-id="${esc(x.id)}">${t}</button>`:'';
@@ -419,8 +425,8 @@ const mat=kv('Materialstandort',(mo?esc(mo):'<span class="mut">noch offen</span>
 +(closed?(kt?` · <b>${esc(kt)}</b>`:''):`<div class="karts">${cntKeys(o).map(k=>stepHtml(o,k)).join('')}</div>`)
 +(o.materialTyp==='Fachmarkt'&&ab?`<div class="abd">${openBtn(ab,'Einsatz Abholung öffnen')}</div>`:''));
 const kon=[esc(o.kontakt),telA(o.kontaktTel)].filter(Boolean).join(' · ');
-cols=`<div><h2>Einsatz</h2>${kv('Auftragsart',esc(o.art))}${o.art==='Ausmass'?'':mat}${nums}${kv('Hersteller',esc(o.hersteller)||'Direktauftrag')}${kv('Modell',esc(o.modell))}</div>
-<div><h2>Kunde / Objektadresse</h2>${kv('Name',esc(full(o))||'–')}${kv('Adresse',adrHtml(adr))}${kv('Telefon',telA(k.tel))}${kv('E-Mail',mailA(k.email))}${kv('Kontaktperson',kon)}</div>`}
+cols=`<div><h2>Einsatz</h2>${kv('Auftragsart',esc(o.art))}${kv('Hersteller',esc(o.hersteller)||'Direktauftrag')}${nums}${kv('Modell',esc(o.modell)||'<span class="mut">noch offen</span>')}${o.art==='Ausmass'?'':mat}</div>
+<div><h2>Kunde / Objektadresse</h2>${kv('Name',esc(full(o))||'–')}${kv('Adresse',adrHtml(adr))}${kv('Telefon',telA(k.tel))}${kv('E-Mail',mailA(k.email))}${kv('Kontaktperson',kon)}${pdfBox(o)}</div>`}
 return`<div class="info">${cols}</div>
 <hr class="rule"><h2>Auftrag – Beschreibung</h2><p class="txt">${esc(o.beschreibung)||'<span class="mut">–</span>'}</p>
 <h2>Auftrag – Anweisungen</h2><p class="txt">${esc(o.anweisungen)||'<span class="mut">–</span>'}</p>
@@ -450,6 +456,37 @@ if(!res){const r=await gfetch(pathUrl(p));if(r.status===404)res={neu:true,path:p
 else{const item=await r.json();res={path:p,url:item.webUrl||'',items:(await listChildren(p))||[]}}}}
 catch(e){res={err:e&&e.code==='net'?'OneDrive ist gerade nicht erreichbar.':e&&e.code==='login'?'Bitte neu anmelden.':'Der Kundenordner konnte nicht gelesen werden.'}}
 akten[id]=res;const el=$('#akten');if(el&&curId===id&&tab==='verlauf')el.innerHTML=aktenHtml(o)}
+/* ---------- Auftrags-PDF im Reiter Einsatz ----------
+   Wird im Kundenordner gesucht ("Auftrag …pdf" oder mit der Einsatz-Nr. im Namen) und auf dem iPad gespeichert,
+   damit es auch im Keller ohne Empfang geöffnet werden kann. */
+const isAuftragPdf=(o,n)=>/\.pdf$/i.test(n)&&!/^rapport/i.test(n)&&(/^auftrag/i.test(n)||[o.nr,o.abnr,o.vgnr,o.auftragsnr].some(x=>x&&String(x).trim().length>=4&&n.includes(String(x).trim())));
+const apdfBusy={};
+async function loadAuftragPdf(o){const id=o.id,p=o.ordner;if(!p||auth!=='ok'||!online()||apdfBusy[id])return;apdfBusy[id]=1;
+try{const items=(await listChildren(p))||[];const old=(L.apdf||{})[id]||[],list=[];
+for(const f of items.filter(f=>f.file&&isAuftragPdf(o,f.name)).slice(0,4)){const key='apdf:'+f.id,was=old.find(x=>x.key===key);
+if(!was||was.mod!==f.lastModifiedDateTime||!(await idb.get(key))){const dl=f['@microsoft.graph.downloadUrl'];if(dl){try{const r=await fetch(dl);if(r.ok)await idb.put(key,await r.blob())}catch(e){}}}
+list.push({key,name:f.name,url:f.webUrl||'',mod:f.lastModifiedDateTime})}
+for(const x of old)if(!list.some(y=>y.key===x.key))idb.del(x.key);
+L.apdf=L.apdf||{};L.apdf[id]=list;L.apdfT=L.apdfT||{};L.apdfT[id]=Date.now();persist()}catch(e){}
+delete apdfBusy[id];const el=$('#apdf');if(el&&curId===id&&view==='order'&&tab==='einsatz')el.innerHTML=apdfHtml(o)}
+/* nach dem Abgleich: PDFs aller offenen Einsätze vorsorglich aufs iPad holen (höchstens alle 6 Stunden je Einsatz) */
+async function prefetchPdfs(){for(const o of Object.values(L.orders)){if(o.status==='abgeschlossen'||!o.ordner)continue;
+if(Date.now()-((L.apdfT||{})[o.id]||0)<6*3600e3)continue;if(!online()||auth!=='ok')return;await loadAuftragPdf(o)}}
+function apdfHtml(o){const l=(L.apdf||{})[o.id]||[],t=(L.apdfT||{})[o.id]||0;
+if(o.ordner&&auth==='ok'&&online()&&Date.now()-t>10*60e3)setTimeout(()=>loadAuftragPdf(o),0);   // im Hintergrund auffrischen
+if(l.length)return`<div class="files">${l.map((f,i)=>`<button class="fl" data-act="apdf" data-v="${i}"><span class="ft pdf">PDF</span><span class="fn">${esc(f.name)}</span></button>`).join('')}</div>`;
+if(!o.ordner)return'<p class="mut">Kein Kundenordner hinterlegt.</p>';
+if(!t)return`<p class="mut">${auth==='ok'&&online()?'Auftrag wird im Kundenordner gesucht…':'Wird geladen, sobald Empfang da ist.'}</p>`;
+return'<p class="mut">Kein Auftrags-PDF im Kundenordner gefunden.</p>'}
+let apdfUrl=null;
+async function openAuftragPdf(o,i){const f=((L.apdf||{})[o.id]||[])[i];if(!f)return;
+let blob=await idb.get(f.key);
+if(!blob&&online()&&auth==='ok'){toast('PDF wird geladen…');if(L.apdfT)delete L.apdfT[o.id];await loadAuftragPdf(o);const g=((L.apdf||{})[o.id]||[]).find(x=>x.name===f.name);if(g)blob=await idb.get(g.key)}
+if(!blob){toast('Das PDF ist erst mit Empfang verfügbar');return}
+if(apdfUrl)URL.revokeObjectURL(apdfUrl);apdfUrl=URL.createObjectURL(blob.type==='application/pdf'?blob:new Blob([blob],{type:'application/pdf'}));
+modal(`<div class="row" style="margin:0 0 10px;flex-wrap:wrap"><h2 style="margin:0;flex:1 1 260px;overflow-wrap:anywhere">${esc(f.name)}</h2>
+<a class="btn plain" href="${apdfUrl}" target="_blank" download="${esc(f.name)}">Als Datei öffnen</a>${f.url&&online()?`<a class="btn plain" href="${esc(f.url)}" target="_blank" rel="noopener">In OneDrive öffnen</a>`:''}<button class="btn" data-act="close">Schliessen</button></div>
+<iframe class="pdfv" src="${apdfUrl}" title="${esc(f.name)}"></iframe>`,'wide pdf')}
 
 /* ---------- Aufwand ---------- */
 function tabAufwand(o){const a=o.aufwand,c=calc(o);
@@ -490,10 +527,12 @@ modal(`<h2>${isM?'Material':'Dienstleistung'} hinzufügen</h2><input id="cq" typ
 const draw=()=>{const q=$('#cq').value.trim(),ws=nrm(q).split(' ').filter(Boolean);
 pickItems=all.filter(m=>ws.every(w=>nrm((m.nr||m.code)+' '+m.bez).includes(w))).slice(0,120);
 const have=new Set(getPath(o,k).map(m=>rowKey(k,m)));let gr='';
-let h=`<button class="new" data-act="catNew" data-f="${k}">+ ${q?`Neue Zeile: <b>${esc(q)}</b>`:'Freie Zeile (von Hand ausfüllen)'}</button>`;
+let h='';
 pickItems.forEach((m,i)=>{if(!q&&m.gr!==gr){gr=m.gr;h+=`<h3>${esc(gr)}</h3>`}const c=isM?m.nr:'',on=have.has(rowKey(k,m));
 h+=`<button class="${on?'hit':''}" data-act="catPick" data-f="${k}" data-i="${i}">${c?`<code>${esc(c)}</code>`:''}<span>${esc(m.bez||m.code)}</span><small>${on?'✓ im Rapport':isM?esc(m.einheit):''}</small></button>`});
-if(!pickItems.length)h+=`<p class="mut">${q?'Nichts gefunden – oben als neue Zeile übernehmen.':'Noch keine Einträge. Neues Material oben eingeben; es steht danach hier zur Auswahl.'}</p>`;
+if(!pickItems.length)h+=`<p class="mut">${q?'Nichts gefunden – unten als neue Zeile übernehmen.':'Noch keine Einträge. Oben eingeben und unten als neue Zeile übernehmen; sie steht danach hier zur Auswahl.'}</p>`;
+// freie Zeile (von Hand ausfüllen) immer zuunterst
+h+=`<button class="new" data-act="catNew" data-f="${k}">+ ${q?`Neue Zeile: <b>${esc(q)}</b>`:'Freie Zeile (von Hand ausfüllen)'}</button>`;
 $('#clist').innerHTML=h};
 pickDraw=draw;$('#cq').addEventListener('input',draw);draw()}
 const duSel={};   // gewählte Dusche pro Einsatz (0 = Dusche 1)
@@ -548,7 +587,7 @@ for(const f of['nr','datum','zeitVon','zeitBis','art','kontakt','kontaktTel','au
 n.kunde=Object.assign({},o.kunde);n.abhol=Object.assign({},o.abhol);n.id=base+'-d'+k;while(L.orders[n.id])n.id+='x';n.teil='Dusche '+k;n.teilVon=base;
 if(!o.teil&&o.status!=='abgeschlossen'){o.teil='Dusche 1';save(o)}
 save(n);return n}
-function missing(o){const m=[];const a=o.aufwand;if(o.art==='Abholung'){if(!kartTxt(o))m.push('Anzahl Kartons');return m}   // Abholung ist pauschal: nur die Kartons
+function missing(o){const m=[];const a=o.aufwand;if(o.art==='Abholung'){if(!kartTxt(o))m.push('Anzahl Kartons (im Reiter Einsatz)');return m}   // Abholung ist pauschal: nur die Kartons
 if(!a.ankunft||!a.ende)m.push('Arbeitszeit (Ankunft und Fertig)');
 const dl=duList(o);for(const u of dl){const sx=dl.length>1?` (Dusche ${u.nr})`:'';if(!String(u.taetigkeiten||'').trim())m.push('Tätigkeiten'+sx);if(!u.loesung)m.push('Lösung'+sx)}if(!o.bezahlung)m.push('Bezahlung');
 if(o.folge.includes(FEHLER)&&!String(o.nochTun||'').trim())m.push('Anmerkung zur Fehlermeldung');if(o.art==='Ausmass'){if(!o.fotos.some(f=>f.typ==='vorher'&&!f.vid))m.push('Vorher-Foto')}else if(!o.fotos.some(f=>f.typ==='nachher'&&!f.vid))m.push('Nachher-Foto');if(!o.kunde.name)m.push('Kundenname');return m}
@@ -562,7 +601,7 @@ ${duList(o).map((u,j,all)=>(all.length>1?`<h3 class="dsum">${esc(u.label)}</h3>`
 +kv('Dienstleistungen',u.dienst.filter(m=>m.bez||m.code).map(m=>`${esc(m.menge||1)} × ${esc(m.bez||m.code)}`).join('<br>'))
 +kv('Material',u.material.filter(m=>m.bez||m.nr).map(m=>`${esc(m.menge||1)} ${esc(m.einheit||'×')} ${esc(m.bez)}${m.nr?' ('+esc(m.nr)+')':''}`).join('<br>'))).join('')}
 ${kv('Bezahlung',esc(o.bezahlung))}${kv('Techniker',esc(L.firma.techniker))}${kv('Fotos',o.fotos.length?`${o.fotos.filter(f=>f.typ==='vorher'&&!f.vid).length} vorher, ${o.fotos.filter(f=>f.typ==='nachher'&&!f.vid).length} nachher${nVid(o)?' · '+nVid(o)+(nVid(o)===1?' Video':' Videos'):''}`:'')}
-${done?kv('Weiteres Vorgehen',esc(o.folge.join(', ')))+(o.folge.includes(FEHLER)&&o.nochTun?kv('Anmerkung zur Fehlermeldung','<span class="txt">'+esc(o.nochTun)+'</span>'):''):''}${done&&o.unterschrift&&o.unterschrift.bemerkung?kv(isAb?'Anmerkung zur Abholung':'Bemerkung Kunde','<span class="txt">'+esc(o.unterschrift.bemerkung)+'</span>'):''}</div>`;
+${done?kv('Weiteres Vorgehen',esc(o.folge.join(', ')))+(o.folge.includes(FEHLER)&&o.nochTun?kv('Anmerkung zur Fehlermeldung','<span class="txt">'+esc(o.nochTun)+'</span>'):''):''}${done&&o.unterschrift&&o.unterschrift.bemerkung?kv(isAb?'Anmerkung':'Bemerkung Kunde','<span class="txt">'+esc(o.unterschrift.bemerkung)+'</span>'):''}</div>`;
 if(done){const ab=o.abgeschlossen||{};const zt=ab.zeit?new Date(ab.zeit):null;const wait=outSum[o.id]||[];const a=o.ablage;
 const st=!a?'<p class="mut">Noch nicht abgelegt.</p>':wait.length?`<div class="upl">${wait.map(x=>`<div><i></i>${esc(x)}</div>`).join('')}</div><p class="note">${auth!=='ok'?'Wartet auf die Microsoft-Anmeldung.':!online()?'Wartet auf Internet – wird automatisch hochgeladen.':'Wird hochgeladen…'}</p>`
 :`<div class="upl"><div class="ok"><i></i>${a.n} ${a.n===1?'Datei':'Dateien'} in OneDrive abgelegt${a.fertig?', '+dShort(iso(new Date(a.fertig))):''}</div></div>`;
@@ -582,13 +621,17 @@ ${sigBox(o)}
 <h2>Abschliessen</h2>${folderBox(o)}<div class="row"><button class="btn big red" data-act="finish">${IC.pen} Abschliessen</button></div>
 <p class="note">${isAb?'Danach wird das PDF erstellt und zusammen mit den Fotos im Kundenordner abgelegt.':'Geht mit oder ohne Unterschrift. Danach wird das PDF erstellt und zusammen mit den Fotos im Kundenordner abgelegt.'}</p>`}
 /* ---------- Unterschrift direkt im Reiter Rapport (freiwillig) ---------- */
-const sigDraft={};   // Einsatz-ID -> {png,w,h,name,email,bemerkung}; bleibt beim Wechseln der Reiter erhalten
+/* Entwurf Unterschrift / Anmerkung je Einsatz: sofort auf dem Gerät gespeichert, damit nichts verloren geht,
+   wenn die App aus Versehen geschlossen wird, abstürzt oder kein Empfang da ist */
+const SIGKEY='rapport-ac-sig';
+const sigDraft=(()=>{try{const v=JSON.parse(localStorage.getItem(SIGKEY)||'{}');return v&&typeof v==='object'?v:{}}catch(e){return{}}})();   // Einsatz-ID -> {png,w,h,ok,name,email,bemerkung}
+const sigSave=()=>{try{for(const id in sigDraft)if(!L.orders[id])delete sigDraft[id];localStorage.setItem(SIGKEY,JSON.stringify(sigDraft))}catch(e){}};
 const sd=o=>sigDraft[o.id]||(sigDraft[o.id]={});
+addEventListener('pagehide',()=>{persist();sigSave()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){persist();sigSave()}});
 /* Abholung: keine Unterschrift, nur eine Bemerkung (Zusatzinfo) für den Rapport */
 function sigBox(o){const s=sd(o);
-if(o.art==='Abholung')return`<h2>Anzahl Kartons <span class="mut" style="font:400 15px 'Source Sans 3',sans-serif">– eingeladen, wird in die Montage übernommen</span></h2>
-<div class="karts">${cntKeys(o).map(k=>stepHtml(o,k)).join('')}</div>
-<h2>Anmerkung zur Abholung <span class="mut" style="font:400 15px 'Source Sans 3',sans-serif">– optional, steht im Rapport</span></h2>
+if(o.art==='Abholung')return`<h2>Anmerkung <span class="mut" style="font:400 15px 'Source Sans 3',sans-serif">– optional, steht im Rapport</span></h2>
 <textarea data-sig="bemerkung" style="min-height:80px" placeholder="z. B. Ware vollständig abgeholt, Verpackung beschädigt">${esc(s.bemerkung||'')}</textarea>`;
 return`<h2>Unterschrift Kunde <span class="mut" style="font:400 15px 'Source Sans 3',sans-serif">– freiwillig</span></h2>
 <label>Bemerkung Kunde (optional)<textarea data-sig="bemerkung" style="min-height:64px">${esc(s.bemerkung||'')}</textarea></label>
@@ -605,15 +648,15 @@ c.width=Math.round(r.width*k);c.height=Math.round(r.height*k);
 const g=c.getContext('2d');g.scale(k,k);g.lineCap='round';g.lineJoin='round';g.strokeStyle='#101828';g.fillStyle='#101828';g.lineWidth=2.6;
 if(s.png){const im=new Image();im.onload=()=>{const f=Math.min(r.width/s.w,r.height/s.h);g.drawImage(im,0,0,s.w*f,s.h*f)};im.src=s.png}
 let down=false,last=null;const pt=e=>{const bb=c.getBoundingClientRect();return{x:e.clientX-bb.left,y:e.clientY-bb.top}};
-const keep=()=>{const o2=document.createElement('canvas');o2.width=Math.round(r.width);o2.height=Math.round(r.height);o2.getContext('2d').drawImage(c,0,0,o2.width,o2.height);s.png=o2.toDataURL('image/png');s.w=o2.width;s.h=o2.height};
+const keep=()=>{const o2=document.createElement('canvas');o2.width=Math.round(r.width);o2.height=Math.round(r.height);o2.getContext('2d').drawImage(c,0,0,o2.width,o2.height);s.png=o2.toDataURL('image/png');s.w=o2.width;s.h=o2.height;sigSave()};
 c.onpointerdown=e=>{e.preventDefault();if(s.ok){toast('Zum Ändern zuerst „Unterschrift löschen“');return}down=true;try{c.setPointerCapture(e.pointerId)}catch(_){}last=pt(e);g.beginPath();g.arc(last.x,last.y,1.3,0,7);g.fill()};
 c.onpointermove=e=>{if(!down)return;e.preventDefault();const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];for(const ev of(evs.length?evs:[e])){const p=pt(ev);
 g.lineWidth=e.pointerType==='pen'&&e.pressure?1.4+e.pressure*2.6:2.6;g.beginPath();g.moveTo(last.x,last.y);g.lineTo(p.x,p.y);g.stroke();last=p}};
 c.onpointerup=c.onpointercancel=()=>{if(down){down=false;keep()}}}
 function closeOrder(o){const s=sd(o),bemerkung=String(s.bemerkung||'').trim();
-if(o.art==='Abholung'){delete sigDraft[o.id];return finish({png:null,name:'',email:'',bemerkung,zeit:new Date().toISOString()})}
+if(o.art==='Abholung'){delete sigDraft[o.id];sigSave();return finish({png:null,name:'',email:'',bemerkung,zeit:new Date().toISOString()})}
 const name=String(s.name??full(o)).trim(),email=String(s.email??o.kunde.email).trim();
-if(email&&!o.kunde.email)o.kunde.email=email;delete sigDraft[o.id];
+if(email&&!o.kunde.email)o.kunde.email=email;delete sigDraft[o.id];sigSave();
 finish({png:s.png||null,name,email,bemerkung,zeit:new Date().toISOString()})}
 let rzT;addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>{const o=cur();if(o&&view==='order'&&$('#sig'))setupSig(o)},200)});
 let folderLookup=null;
@@ -650,7 +693,7 @@ function setPath(o,p,v){const k=p.split('.');let t=o;for(let i=0;i<k.length-1;i+
 function getPath(o,p){return p.split('.').reduce((t,k)=>t==null?t:t[k],o)}
 $('#main').addEventListener('input',e=>{const el=e.target;
 if(el.id==='q'){L.ui.q=el.value;persist();const pos=el.selectionStart;renderList();const q=$('#q');q.focus();try{q.setSelectionRange(pos,pos)}catch(_){}return}
-if(el.dataset.sig&&cur()){sd(cur())[el.dataset.sig]=el.value;return}
+if(el.dataset.sig&&cur()){sd(cur())[el.dataset.sig]=el.value;sigSave();return}
 const f=el.dataset.f;if(!f||!cur())return;const o=cur();setPath(o,f,el.value);if(f.startsWith('kunde.')&&o.ordnerNeu){o.ordner='';o.ordnerNeu=false}save(o);
 if(f==='dname'||/^duschen\.\d+\.name$/.test(f)){const t=document.querySelector('.dtab[aria-pressed="true"]');if(t)t.innerHTML=dLbl(duList(o)[Math.min(duSel[o.id]||0,o.duschen.length)].label)+(o.status==='abgeschlossen'?' ✓':'')}
 if(f.startsWith('kunde.'))delete akten[o.id];
@@ -715,10 +758,10 @@ case'duNew':if(v==='gleich'){o.duschen.push(duBlank());duSel[o.id]=o.duschen.len
 else{close();const n=duCopy(o);curId=n.id;tab='arbeiten';edit=false;render();scrollTo(0,0);toast(`Eigener Einsatz für ${n.teil} angelegt`)}break;
 case'duDel':{const j=+v;ask(`Dusche ${duList(o)[j].nr} entfernen?`,'Lösung, Tätigkeiten, Material und Dienstleistungen dieser Dusche werden gelöscht.','Entfernen',()=>{o.duschen.splice(j-1,1);duSel[o.id]=0;save(o);renumFam(L.orders[o.teilVon||o.id]);render()});break}
 case'finish':{const m=missing(o);if(m.length)ask('Trotzdem abschliessen?','Noch nicht ausgefüllt: '+m.join(', ')+'.','Abschliessen',()=>closeOrder(o));else closeOrder(o);break}
-case'sigClear':{const s=sd(o);delete s.png;delete s.ok;const c=$('#sig');if(c)c.getContext('2d').clearRect(0,0,c.width,c.height);sigRefresh(s);break}
+case'sigClear':{const s=sd(o);delete s.png;delete s.ok;sigSave();const c=$('#sig');if(c)c.getContext('2d').clearRect(0,0,c.width,c.height);sigRefresh(s);break}
 case'kart':{const k=b.dataset.f;if(!o||!CNT[k])break;const n=Math.max(0,(parseInt(cntOf(o,k),10)||0)+(+v));o[k]=String(n);save(o);kartSync(o);const y=scrollY;render();scrollTo(0,y);break}
-case'sigOk':{const s=sd(o);if(!s.png){toast('Bitte zuerst im weissen Feld unterschreiben');break}s.ok=true;sigRefresh(s);toast('Unterschrift übernommen');break}
-case'reopen':ask('Rapport wieder öffnen?','Der Einsatz wird wieder bearbeitbar.'+(o.unterschrift&&o.unterschrift.png?' Die Unterschrift wird entfernt und muss neu eingeholt werden.':'')+' Bereits abgelegte Dateien in OneDrive bleiben, bis Sie erneut abschliessen.','Wieder öffnen',()=>{const u=o.unterschrift;if(u)sigDraft[o.id]={name:u.name,email:u.email,bemerkung:u.bemerkung};o.status='offen';o.unterschrift=null;o.abgeschlossen=null;save(o);render()});break;
+case'sigOk':{const s=sd(o);if(!s.png){toast('Bitte zuerst im weissen Feld unterschreiben');break}s.ok=true;sigSave();sigRefresh(s);toast('Unterschrift übernommen');break}
+case'reopen':ask('Rapport wieder öffnen?','Der Einsatz wird wieder bearbeitbar.'+(o.unterschrift&&o.unterschrift.png?' Die Unterschrift wird entfernt und muss neu eingeholt werden.':'')+' Bereits abgelegte Dateien in OneDrive bleiben, bis Sie erneut abschliessen.','Wieder öffnen',()=>{const u=o.unterschrift;if(u){sigDraft[o.id]={name:u.name,email:u.email,bemerkung:u.bemerkung};sigSave()}o.status='offen';o.unterschrift=null;o.abgeschlossen=null;save(o);render()});break;
 case'reablage':{const blob=await pdfBlob(o);if(blob)await ablegen(o,blob);break}
 case'sharePdf':sharePdf(o);break;
 case'shareNow':close();shareNow(false);break;
@@ -731,6 +774,7 @@ case'saveSettings':{for(const k of['name','adresse','tel','email','web','technik
 const kp=$('#fi-kpfad').value.trim().replace(/^\/+|\/+$/g,'');if(kp&&kp!==L.cfg.kundenPfad){L.cfg.kundenPfad=kp;L.kunden=null}
 persist();close();toast('Gespeichert');syncAll();break}
 case'close':close();break;
+case'apdf':if(o)openAuftragPdf(o,+v);break;
 case'ok':{const fn=okFn;okFn=null;close();fn&&fn();break}
 }});
 for(const id of['camIn','vidIn','galIn'])$('#'+id).addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)addPhotos(fs)});
@@ -817,7 +861,7 @@ table(['Art.-Nr.','Bezeichnung','Menge'],[...dn.map(m=>['',m.bez||m.code,m.menge
 if(o.folge.length){sec('Weiteres Vorgehen');para(o.folge.join(', '));
 if(o.nochTun&&o.folge.includes(FEHLER)){y+=2;need(10);font(8.5,'normal',GREY);d.text('Anmerkung zur Fehlermeldung',M,y);y+=4.7;para(o.nochTun)}}
 /* Unterschrift (bei Abholung nur die Bemerkung) */
-if(isAb){if(o.unterschrift&&o.unterschrift.bemerkung){need(20);sec('Anmerkung zur Abholung');para(o.unterschrift.bemerkung)}}else{
+if(isAb){if(o.unterschrift&&o.unterschrift.bemerkung){need(20);sec('Anmerkung');para(o.unterschrift.bemerkung)}}else{
 need(40);sec('Bestätigung Kunde');
 if(o.unterschrift&&o.unterschrift.bemerkung){font(8.5,'normal',GREY);d.text('Bemerkung Kunde',M,y);y+=4.5;para(o.unterschrift.bemerkung);y+=3;need(30)}
 if(o.unterschrift&&o.unterschrift.png){try{const si=await loadImg(o.unterschrift.png);const sh=Math.min(21,72*si.naturalHeight/si.naturalWidth);d.addImage(o.unterschrift.png,'PNG',M,y-2,sh*si.naturalWidth/si.naturalHeight,sh,'sig','FAST')}catch(e){}
@@ -847,10 +891,11 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=20;
+const APPV=21;
 if('serviceWorker' in navigator&&location.protocol==='https:'){
 const hadSW=!!navigator.serviceWorker.controller;let newV=false;
-const idle=()=>!syncing&&!$('#ov').classList.contains('on')&&!Object.values(sigDraft).some(s=>s&&s.png)&&!(document.activeElement&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName));
+const idle=()=>!syncing&&!$('#ov').classList.contains('on')&&   // Entwürfe (Unterschrift, Anmerkung) sind gespeichert und überstehen das Neuladen
+!(document.activeElement&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName));
 const tryReload=()=>{if(newV&&(document.visibilityState==='hidden'||idle())){location.reload();return true}return false};
 navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadSW||newV)return;newV=true;if(!tryReload())toast('Neue App-Version bereit – wird nach dieser Eingabe geladen')});
 navigator.serviceWorker.register('sw.js').then(reg=>{
