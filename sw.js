@@ -22,8 +22,10 @@
    Version 21: immer hell mit weissem Hintergrund, Logo ohne blauen Rahmen, Reiter "History" ganz rechts,
    Reiter Einsatz: Hersteller vor den Nummern, Modell, Kartons/Materialstandort zuunterst, Auftrags-PDF (auch offline);
    Entwurf Unterschrift/Anmerkung bleibt beim Schliessen der App erhalten; Startseite ohne Filter und ohne "Neuer Einsatz",
-   Tage/Heute/Verlauf unten; kleines Schild "Anmelden"; Dienstleistung: freie Zeile unten, grössere Schrift. */
-const VERSION = 'rapport-ac-21';
+   Tage/Heute/Verlauf unten; kleines Schild "Anmelden"; Dienstleistung: freie Zeile unten, grössere Schrift.
+   Version 22: Fotos auch aus dem OneDrive-Kundenordner übernehmen; Bezahlung "Abrechnung über Hersteller";
+   Tagesüberschrift in der Liste grösser. */
+const VERSION = 'rapport-ac-22';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg', './apple-maps.svg',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];

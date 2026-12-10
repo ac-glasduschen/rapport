@@ -9,7 +9,7 @@ const CFG=Object.assign({clientId:'',authority:'https://login.microsoftonline.co
 /* Auftragsarten: [Name, Anzeige im Feld links in der Liste – ganze Wörter, \n = neue Zeile] */
 const ARTEN=[['Ausmass','Ausmass'],['Service','Service'],['Montage','Montage'],['Montage mit Demontage','Montage\nDemontage'],['Abholung','Abholung'],['Bringen','Bringen'],['Erweiterung','Erweiterung']];
 const LOES=['Eckdusche','Runddusche','U-Lösung','Nische','Seitenwand alleinstehend','Badewannenabtrennung'];
-const ZAHL=['Twint','Bar Franken','Bar Euro','Rechnung'];
+const ZAHL=['Twint','Bar Franken','Bar Euro','Rechnung','Abrechnung über Hersteller'];
 /* Dienstleistungs-Codes wie in der Hersteller-App; die Bezeichnung lässt sich in der Zeile anpassen */
 const CODES=[['ABHOLUNG','Abholung'],['AUSMASS','Ausmass'],['SCHADENAUFNAHME','Schadenaufnahme'],['SERVICEZEIT','Servicezeit','h'],['SILIKON NEU','Silikonfugen neu'],['SILIKON NEU 2','Silikonfugen neu (2)'],['FEINSTEINZEUG','Feinsteinzeug'],
 ['MONTAGE ECKE','Montage Eckdusche'],['MONTAGE NISCHE','Montage Nische'],['MONTAGE 5ECK','Montage Fünfeckdusche'],['MONTAGE U-LÖSUNG','Montage U-Lösung'],['MONTAGE RUND','Montage Runddusche'],['MONTAGE BW','Montage Badewannenabtrennung'],
@@ -40,7 +40,8 @@ sync:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2
 pen:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21c3-1 4-4 6-4s1 3 4 3 4-2 8-2"/><path d="m14 4 4 4-8 8H6v-4z"/></svg>',
 play:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>',
 stop:'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
-mail:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>'};
+mail:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
+od:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 19V5.5h6l2 2.5h10V19z"/><path d="m7 16 3-3 2.5 2.5L15 13l3 3"/></svg>'};
 const SHAPE={
 'Runddusche':'<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 5h22v4M5 5v22h4"/><path d="M27 9A18 18 0 0 1 9 27"/></svg>',
 'Eckdusche':'<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 5h22v4M5 5v22h4"/><path d="M27 9v18H9"/></svg>',
@@ -285,10 +286,11 @@ async function ensureOrdner(o){if(o.ordner)return true;const s=auth==='ok'&&onli
 if(s&&s.many){await new Promise(res=>pickFolder(o,res));if(!o.ordner){toast('Kein Ordner gewählt');return false}}
 else o.ordner=(s&&s.path)||L.cfg.kundenPfad+'/'+folderName(o);return true}
 /* Dateinamen: "2026-12-04 Rudin Jens vorher 1.jpg", Videos "2026-12-04 Rudin Jens nachher video 1.mov" */
-function fotoNames(o){const cnt={},m={};for(const f of o.fotos){const k=f.typ+(f.vid?' video':'');cnt[k]=(cnt[k]||0)+1;m[f.id]=`${o.datum} ${nameVn(o)}${sfx(o)} ${k} ${cnt[k]}.${f.vid?f.ext||'mov':'jpg'}`}return m}
+/* Fotos aus dem Kundenordner (f.od) liegen schon in OneDrive: sie werden nicht nochmals hochgeladen und nicht mitgezählt */
+function fotoNames(o){const cnt={},m={};for(const f of o.fotos){if(f.od)continue;const k=f.typ+(f.vid?' video':'');cnt[k]=(cnt[k]||0)+1;m[f.id]=`${o.datum} ${nameVn(o)}${sfx(o)} ${k} ${cnt[k]}.${f.vid?f.ext||'mov':'jpg'}`}return m}
 const fType=f=>f.vid?f.mime||'video/quicktime':'image/jpeg';
 const nVid=o=>o.fotos.filter(f=>f.vid).length;
-const fotoUp=(o,f,nm)=>!!o.ordner&&f.up===o.ordner+'/'+nm[f.id];
+const fotoUp=(o,f,nm)=>!!f.od||(!!o.ordner&&f.up===o.ordner+'/'+nm[f.id]);
 /* Fotos sofort in den Kundenordner hochladen (ohne Abschliessen) */
 async function upFotos(o){if(!o.fotos.length)return;if(!await ensureOrdner(o))return;save(o);
 const nm=fotoNames(o),t=Date.now();let n=0;
@@ -326,6 +328,53 @@ if(n||nv)toast([n?(n===1?'1 Foto':n+' Fotos'):'',nv?(nv===1?'1 Video':nv+' Video
 function fillImgs(){document.querySelectorAll('img[data-foto]').forEach(async im=>{const id=im.dataset.foto;if(urls[id]){im.src=urls[id];return}
 const b=await idb.get(id);if(b){urls[id]=URL.createObjectURL(b);im.src=urls[id]}else im.alt='Foto nur auf dem Aufnahme-Gerät'});
 document.querySelectorAll('video[data-video]').forEach(async v=>{const id=v.dataset.video;if(!urls[id]){const b=await idb.get(id);if(!b){v.closest('.ph').classList.add('miss');return}urls[id]=URL.createObjectURL(b)}v.src=urls[id]+'#t=0.1'})}
+
+/* ---------- Fotos aus dem Kundenordner (OneDrive) ----------
+   z. B. mit dem Handy gemacht und in den Kundenordner geladen. Gesucht wird im Kundenordner samt Unterordnern;
+   liegt der Einsatz in einem Unterordner wie "Montage" oder "Service", wird der ganze Kundenordner darüber durchsucht. */
+const IMG=/\.(jpe?g|png|heic|heif|webp)$/i,SUBF=/^(montage|service|ausmass|aufmass|abholung|demontage|lieferung|bringen)$/i;
+const odRoot=o=>{const p=String(o.ordner||'').split('/').filter(Boolean);return p.length>2&&SUBF.test(p[p.length-1])?p.slice(0,-1).join('/'):p.join('/')};
+let odSt=null;
+async function odKids(p){let u=pathUrl(p,'/children?$top=200&$expand=thumbnails');const out=[];
+while(u){const r=await gfetch(u);if(r.status===404)return null;if(!r.ok)throw{code:'graph',status:r.status};const j=await r.json();out.push(...j.value);u=j['@odata.nextLink']||null}return out}
+async function odScan(o){const root=odRoot(o),found=[],queue=[[root,'',0]];let n=0;
+while(queue.length&&n<40){const[p,rel,d]=queue.shift();n++;const kids=await odKids(p);if(!kids)continue;
+for(const it of kids){if(it.folder){if(d<3)queue.push([p+'/'+it.name,rel?rel+' / '+it.name:it.name,d+1]);continue}
+if(!it.file||!(IMG.test(it.name)||/^image\//.test(it.file.mimeType||'')))continue;const th=(it.thumbnails||[])[0]||{};
+found.push({id:it.id,name:it.name,dir:rel,path:p+'/'+it.name,thumb:(th.medium||th.large||th.small||{}).url||'',big:(th.large||{}).url||'',dl:it['@microsoft.graph.downloadUrl']||'',t:(it.photo&&it.photo.takenDateTime)||it.createdDateTime||it.lastModifiedDateTime||''})}}
+found.sort((a,b)=>String(b.t).localeCompare(String(a.t)));return{root,items:found}}
+const odVisible=()=>$('#ov').classList.contains('on')&&!!$('#odm');
+async function odOpen(o,typ){
+if(auth!=='ok'){toast('Bitte zuerst oben rechts bei Microsoft anmelden');return}
+if(!online()){toast('Fotos aus OneDrive gibt es nur mit Empfang');return}
+if(!o.ordner){toast('Kein Kundenordner hinterlegt – im Reiter History «Ordner ändern»');return}
+const s=odSt={oid:o.id,busy:true,sel:new Set(),typ:typ==='nachher'?'nachher':'vorher',items:[],root:odRoot(o)};odDraw();
+try{Object.assign(s,await odScan(o),{busy:false})}
+catch(e){s.busy=false;s.err=e&&e.code==='net'?'OneDrive ist gerade nicht erreichbar.':e&&e.code==='login'?'Bitte neu anmelden.':'Der Kundenordner konnte nicht gelesen werden.'}
+if(odSt===s&&odVisible())odDraw()}
+function odDraw(){const s=odSt,o=s&&L.orders[s.oid];if(!o)return;
+const have=new Set(o.fotos.map(f=>f.od).filter(Boolean)),upd=new Set(o.fotos.map(f=>f.up).filter(Boolean));
+const seg=`<div class="seg" id="odTyp">${['vorher','nachher'].map(t=>`<button data-act="odTyp" data-v="${t}" aria-pressed="${s.typ===t}">${t==='vorher'?'Vorher':'Nachher'}</button>`).join('')}</div>`;
+let body;
+if(s.busy)body='<p class="mut">Kundenordner wird nach Fotos durchsucht…</p>';
+else if(s.err)body=`<p class="mut">${esc(s.err)}</p>`;
+else if(!s.items.length)body='<p class="mut">Im Kundenordner und in seinen Unterordnern sind keine Fotos.</p>';
+else body=`<div class="odgrid">${s.items.map((it,i)=>{const got=have.has(it.id)||upd.has(it.path);
+return`<button class="odp${s.sel.has(i)?' on':''}${got?' got':''}" data-act="odSel" data-v="${i}" ${got?'disabled':''} aria-pressed="${s.sel.has(i)}" aria-label="${esc(it.name)}"><img src="${esc(it.thumb)}" alt="" loading="lazy"><span class="odc">✓</span>${got?'<span class="okb">schon im Rapport</span>':''}<small>${esc([it.t?dShort(iso(new Date(it.t))):'',it.dir].filter(Boolean).join(' · ')||it.name)}</small></button>`}).join('')}</div>`;
+modal(`<div id="odm"><h2>Fotos aus dem Kundenordner</h2><p class="mut" style="margin-top:0">${esc(String(s.root).split('/').pop())}</p>
+<div class="row odtop"><span>Übernehmen als</span>${seg}</div>${body}
+<div class="row odfoot"><span class="grow"></span><button class="btn ghost" data-act="close">Abbrechen</button><button class="btn" id="odTake" data-act="odTake" disabled>Fotos antippen</button></div></div>`,'wide');odBtn()}
+function odBtn(){const b=$('#odTake'),n=odSt?odSt.sel.size:0;if(!b)return;b.disabled=!n;b.textContent=n?(n===1?'1 Foto':n+' Fotos')+' übernehmen':'Fotos antippen'}
+async function odBlob(it){const get=async u=>{let r;try{r=await fetch(u)}catch(e){throw{code:'net'}}if(!r.ok)throw{code:'dl'};return r.blob()};
+let raw;try{raw=await get(it.dl)}catch(e){const r=await gfetch('/me/drive/items/'+encodeURIComponent(it.id));if(!r.ok)throw e;raw=await get((await r.json())['@microsoft.graph.downloadUrl'])}
+try{return await shrink(raw)}catch(e){if(it.big)return await shrink(await get(it.big));throw e}}   // z. B. HEIC, das der Browser nicht lesen kann: grosses Vorschaubild
+async function odTake(){const s=odSt,o=s&&L.orders[s.oid];if(!o||!s.sel.size)return;
+const pick=[...s.sel].sort((a,b)=>a-b).map(i=>s.items[i]),b=$('#odTake');if(b)b.disabled=true;let n=0,bad=0;
+for(const it of pick){if(b)b.textContent=`Wird geladen… ${n+bad+1} von ${pick.length}`;
+try{const blob=await odBlob(it);const id='f'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+await idb.put(id,blob);urls[id]=URL.createObjectURL(blob);o.fotos.push({id,typ:s.typ,t:new Date().toISOString(),od:it.id,odName:it.name});n++;save(o)}catch(e){bad++}}
+L.ui.fotoTyp=s.typ;odSt=null;close();render();
+toast(n?`${n===1?'1 Foto':n+' Fotos'} aus OneDrive übernommen`+(bad?` – ${bad} ging nicht`:''):'Die Fotos konnten nicht geladen werden')}
 
 /* ---------- Ansicht: Kopf + Liste ---------- */
 function renderHeader(){
@@ -569,7 +618,7 @@ const nf=fs.filter(([f])=>!f.vid).length,nv=fs.length-nf;
 const tile=(f,i)=>f.vid?`<div class="ph vid"><button class="vplay" data-act="playVid" data-v="${esc(f.id)}" aria-label="${lbl}-Video abspielen"><video data-video="${esc(f.id)}" muted playsinline preload="metadata"></video>${IC.play}<span class="vmiss">Video nur auf dem Aufnahme-Gerät</span></button><span class="vtag">${IC.vid} Video${f.mb?' · '+f.mb+' MB':''}</span>`
 :`<div class="ph"><img data-foto="${esc(f.id)}" alt="${lbl}-Foto">`;
 return`<section class="fcol"><div class="fhead"><h3>${lbl}</h3><span class="mut">${[nf?nf+(nf===1?' Foto':' Fotos'):'',nv?nv+(nv===1?' Video':' Videos'):''].filter(Boolean).join(' · ')}</span></div>
-<div class="fbtn"><button class="btn" data-act="cam" data-v="${t}">${IC.cam} Foto aufnehmen</button><button class="btn" data-act="vid" data-v="${t}">${IC.vid} Video aufnehmen</button><button class="btn ghost" data-act="gal" data-v="${t}">${IC.gal} Galerie</button></div>
+<div class="fbtn"><button class="btn" data-act="cam" data-v="${t}">${IC.cam} Foto aufnehmen</button><button class="btn" data-act="vid" data-v="${t}">${IC.vid} Video aufnehmen</button><button class="btn ghost" data-act="gal" data-v="${t}">${IC.gal} Galerie</button><button class="btn ghost" data-act="odFotos" data-v="${t}">${IC.od} OneDrive</button></div>
 ${fs.length?`<div class="photos">${fs.map(([f,i])=>`${tile(f,i)}${fotoUp(o,f,nm)?'<span class="okb">✓ OneDrive</span>':wait.has(nm[f.id])?'<span class="okb w">wird hochgeladen</span>':''}<button class="del" data-act="delFoto" data-v="${i}" aria-label="${f.vid?'Video':'Foto'} löschen">${IC.x}</button></div>`).join('')}</div>`:''}</section>`};
 const todo=o.fotos.filter(f=>!fotoUp(o,f,nm)).length;
 return`<h2>Fotos und Videos</h2><div class="fcols">${col('vorher')}${col('nachher')}</div>
@@ -752,6 +801,10 @@ case'delFoto':ask(o.fotos[+v]&&o.fotos[+v].vid?'Video löschen?':'Foto löschen?
 case'cam':if(v)L.ui.fotoTyp=v;$('#camIn').click();break;
 case'gal':if(v)L.ui.fotoTyp=v;$('#galIn').click();break;
 case'upFotos':upFotos(o);break;
+case'odFotos':if(o)odOpen(o,v);break;
+case'odSel':{const s=odSt;if(!s)break;const i=+v;if(s.sel.has(i))s.sel.delete(i);else s.sel.add(i);b.classList.toggle('on',s.sel.has(i));b.setAttribute('aria-pressed',s.sel.has(i));odBtn();break}
+case'odTyp':if(odSt){odSt.typ=v;document.querySelectorAll('#odTyp button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===v))}break;
+case'odTake':odTake();break;
 case'duSel':duSel[o.id]=+v;render();break;
 case'duAdd':duAddModal();break;
 case'duNew':if(v==='gleich'){o.duschen.push(duBlank());duSel[o.id]=o.duschen.length;save(o);renumFam(L.orders[o.teilVon||o.id]);close();render();toast('Dusche '+duList(o).slice(-1)[0].nr+' hinzugefügt')}
@@ -891,7 +944,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=21;
+const APPV=22;
 if('serviceWorker' in navigator&&location.protocol==='https:'){
 const hadSW=!!navigator.serviceWorker.controller;let newV=false;
 const idle=()=>!syncing&&!$('#ov').classList.contains('on')&&   // Entwürfe (Unterschrift, Anmerkung) sind gespeichert und überstehen das Neuladen
@@ -901,5 +954,5 @@ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadSW||newV
 navigator.serviceWorker.register('sw.js').then(reg=>{
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reg.update().catch(()=>{});tryReload()});
 setInterval(()=>{reg.update().catch(()=>{});tryReload()},5*60e3)}).catch(()=>{})}
-window.rapportDebug={L:()=>L,makePdf:id=>makePdf(L.orders[id]),inject:o=>{const n=norm(o,o.id);L.orders[n.id]=n;persist();render()},folderName:id=>folderName(L.orders[id]),match:(id,list)=>matchKunden(L.orders[id],list),put:(p,b,t)=>putFile(p,b,t),del:p=>gfetch(pathUrl(p),{method:'DELETE'}).then(r=>r.status)};
+window.rapportDebug={L:()=>L,makePdf:id=>makePdf(L.orders[id]),inject:o=>{const n=norm(o,o.id);L.orders[n.id]=n;persist();render()},folderName:id=>folderName(L.orders[id]),match:(id,list)=>matchKunden(L.orders[id],list),put:(p,b,t)=>putFile(p,b,t),del:p=>gfetch(pathUrl(p),{method:'DELETE'}).then(r=>r.status),g:(u,opt)=>gfetch(u,opt),path:pathUrl,list:p=>listChildren(p),odScan:id=>odScan(L.orders[id]),odShow:(id,items)=>{odSt={oid:id,busy:false,sel:new Set(),typ:'vorher',items,root:odRoot(L.orders[id])};odDraw()}};
 }
