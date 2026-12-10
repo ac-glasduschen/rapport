@@ -383,39 +383,43 @@ if(view==='list'){$('#hd').innerHTML=`<div class="wrap bar"><button class="ib" d
 else{const o=cur();const tabs=[['einsatz','Einsatz'],['aufwand','Aufwand'],['arbeiten','Arbeiten'],['fotos',`Fotos (${o.fotos.length})`],['rapport','Rapport'],['verlauf','History']];
 $('#hd').innerHTML=`<div class="wrap bar"><button class="ib" data-act="back" aria-label="Zurück">${IC.back}</button><h1>${esc(o.nr||'Neuer Einsatz')}<small>${esc(nameVn(o))}${o.teil?' · '+esc(o.teil)+(o.dname?' – '+esc(o.dname):''):''}</small></h1>${right}</div>
 <div class="wrap tabs" role="tablist">${tabs.map(([k,t])=>`<button role="tab" data-act="tab" data-v="${k}" aria-selected="${tab===k}">${esc(t)}</button>`).join('')}</div>`}
-setSync()}
+setSync();document.documentElement.style.setProperty('--hh',$('#hd').offsetHeight+'px')}
 function bannerHtml(){const wait=Object.values(outSum).reduce((a,b)=>a+b.length,0);let h='';
 if(auth==='aus')h+=`<div class="banner"><p><b>Nur auf diesem Gerät.</b> Die Verbindung zu OneDrive ist noch nicht eingerichtet.</p></div>`;
 /* Anmelden: nur noch das kleine Schild oben rechts (setSync) */
 if(wait)h+=`<div class="banner warn2"><p>${wait} ${wait===1?'Datei wartet':'Dateien warten'} auf die Ablage in OneDrive.</p>${auth==='ok'&&online()?'<button class="btn plain" data-act="retryOut">Jetzt hochladen</button>':''}</div>`;
 return h}
 function renderBanner(){const b=$('#banner');if(b)b.innerHTML=bannerHtml();setSync()}
+/* Verlauf: heute (oder der nächste Tag mit Einsätzen) steht oben unter der Kopfzeile, ältere Einsätze darüber */
+let listY=null;
+function scrollToToday(){const t=iso(new Date()),gs=[...document.querySelectorAll('#main .grp[data-d]')].filter(x=>x.dataset.d);
+const el=gs.find(x=>x.dataset.d>=t);if(!el){scrollTo(0,gs.length?document.documentElement.scrollHeight:0);return}
+const hh=(($('#hd')||{}).offsetHeight||0)+((document.querySelector('#main>.tools')||{}).offsetHeight||0);scrollTo(0,Math.max(0,el.getBoundingClientRect().top+scrollY-hh-6))}
 function renderList(){
 const today=iso(new Date());const q=(L.ui.q||'').toLowerCase().trim();
 /* Version 21: kein Filter Offen/Abgeschlossen und kein "Neuer Einsatz" mehr (Einsätze kommen vom PC).
-   Ein Tag: alle Einsätze dieses Tages. "Verlauf": zuerst alle offenen Einsätze nach Datum, darunter die abgeschlossenen (neueste zuerst).
-   Tage wechseln, Heute und Verlauf stehen unten am Bildschirmrand. */
+   Ein Tag: alle Einsätze dieses Tages. Tage wechseln, Heute und Verlauf stehen unten am Bildschirmrand. */
 let list=Object.values(L.orders);
 if(L.ui.day)list=list.filter(o=>o.datum===L.ui.day);
 if(q)list=list.filter(o=>[o.nr,o.auftragsnr,o.meldungsnr,o.abnr,o.bestellnr,o.bestelldaten,o.vgnr,o.abhol.name,o.abhol.ort,o.kunde.name,o.kunde.vorname,o.kunde.ort,o.kunde.strasse,o.beschreibung,o.modell,o.hersteller].join(' ').toLowerCase().includes(q));
 const key=o=>(o.datum||'9')+(o.zeitVon||'99'),abFirst=o=>o.art==='Abholung'?0:1,asc=(a,b)=>key(a).localeCompare(key(b))||abFirst(a)-abFirst(b);
 const grp=l=>{const g=[];for(const o of l){const x=g[g.length-1];if(x&&x.d===o.datum)x.l.push(o);else g.push({d:o.datum,l:[o]})}return g};
-const gHtml=gs=>gs.map(g=>{const late=g.d&&g.d<today&&g.l.some(o=>o.status!=='abgeschlossen');return`<div class="grp ${late?'late':''}">${g.d===today?'Heute · ':''}${esc(dLong(g.d))}${late?' · überfällig':''}</div>${g.l.map(card).join('')}`}).join('');
+/* Version 23: kein "überfällig" mehr – ein Tag, an dem alle Einsätze abgeschlossen sind, heisst "erledigt".
+   "Verlauf": alle Einsätze in einer Liste nach Datum (ältere oben); beim Öffnen steht heute oben, ältere sieht man durch Hochscrollen. */
 const done=o=>o.status==='abgeschlossen';
-const body=L.ui.day?gHtml(grp(list.slice().sort(asc)))
-:gHtml(grp(list.filter(o=>!done(o)).sort(asc)))+(list.some(done)?`<h2 class="sec">Abgeschlossen</h2>`+gHtml(grp(list.filter(done).sort((a,b)=>asc(b,a)))):'');
+const gHtml=gs=>gs.map(g=>{const ok=g.l.every(done);return`<div class="grp${ok?' ok':''}" data-d="${esc(g.d||'')}">${g.d===today?'Heute · ':''}${esc(g.d?dLong(g.d):'Ohne Datum')}${ok?' · <span class="gok">✓ erledigt</span>':''}</div>${g.l.map(card).join('')}`}).join('');
+const body=gHtml(grp(list.slice().sort(asc)));
 const dayLbl=L.ui.day?(L.ui.day===today?'Heute, ':'')+dLong(L.ui.day):'Alle Einsätze';
 $('#main').innerHTML=`<div id="banner">${bannerHtml()}</div>
 <div class="tools"><label class="search" aria-label="Suchen">${IC.search}<input id="q" type="search" placeholder="Name, Ort, Nummer, Modell…" value="${esc(L.ui.q||'')}"></label></div>
 ${list.length?body:`<div class="empty">${Object.keys(L.orders).length?'Keine Einsätze für diese Auswahl.':'Noch keine Einsätze. Neue Einsätze kommen vom PC über OneDrive.'}</div>`}
-${Object.keys(L.orders).some(id=>id.startsWith('demo-'))?'<p class="sample">Einsätze mit Nummer „Beispiel“ sind erfundene Musterdaten zum Ausprobieren.</p>':''}
 <nav class="daybar" aria-label="Tage"><div class="wrap days"><button class="sq" data-act="day" data-v="-1" aria-label="Vorheriger Tag">${IC.l}</button><span class="lbl"><span class="lg">${esc(dayLbl)}</span><span class="sh">${esc(L.ui.day?(L.ui.day===today?'Heute':dShort(L.ui.day)):'Alle')}</span></span><button class="sq" data-act="day" data-v="1" aria-label="Nächster Tag">${IC.r}</button>
 <span class="grow"></span><button class="chip" data-act="today" aria-pressed="${L.ui.day===today}">Heute</button><button class="chip" data-act="allDays" aria-pressed="${!L.ui.day}">Verlauf</button>${auth==='ok'?`<button class="sq" data-act="sync" aria-label="Mit OneDrive abgleichen">${IC.sync}</button>`:''}</div></nav>`}
 function card(o){const done=o.status==='abgeschlossen';const adr=o.art==='Abholung'?[o.abhol.name,...abhAdr(o)].filter(Boolean).join(', '):[o.kunde.strasse,clean(`${o.kunde.plz} ${o.kunde.ort}`)].filter(Boolean).join(', ');
 const wait=(outSum[o.id]||[]).length,fl=o.folge.filter(x=>x!=='Erledigt');
 return`<button class="card ${done?'done':''}" data-act="open" data-id="${esc(o.id)}"><span class="kind">${kindHtml(o.art)}</span>
 <span class="mid"><span class="meta">${esc(o.nr||'ohne Nr.')}${o.teil?' · '+esc(o.teil)+(o.dname?' – '+esc(o.dname):''):o.duschen.length?' · '+(o.duschen.length+1)+' Duschen':''}${o.meldungsnr?' · M: '+esc(o.meldungsnr):o.auftragsnr?' · Auftr. '+esc(o.auftragsnr):''}${o.hersteller?' · '+esc(o.hersteller):''}</span><b>${esc(nameVn(o))}</b>
-<span class="desc">${esc(o.beschreibung||o.modell||'')}</span><span class="ort">${esc(adr)}</span>${done?`<span class="ok">✓ abgeschlossen${o.abgeschlossen&&!o.abgeschlossen.mitUnterschrift?' (ohne Unterschrift)':''}${wait?' · Ablage ausstehend':o.ablage&&o.ablage.status==='fertig'?' · in OneDrive':''}${fl.length?`<span class="todo"> · Noch offen: ${esc(fl.join(', '))}</span>`:''}</span>`:''}<span class="dur">${durTxt(o.zeitVon,o.zeitBis)}</span></span>
+<span class="desc">${esc(o.beschreibung||o.modell||'')}</span><span class="ort">${esc(adr)}</span>${done?`<span class="ok">✓ erledigt${o.abgeschlossen&&!o.abgeschlossen.mitUnterschrift?' (ohne Unterschrift)':''}${wait?' · Ablage ausstehend':o.ablage&&o.ablage.status==='fertig'?' · in OneDrive':''}${fl.length?`<span class="todo"> · Noch offen: ${esc(fl.join(', '))}</span>`:''}</span>`:''}<span class="dur">${durTxt(o.zeitVon,o.zeitBis)}</span></span>
 <span class="time"><span>${esc(o.zeitVon||'–:–')}</span><i></i><span>${esc(o.zeitBis||'')}</span></span></button>`}
 
 /* ---------- Ansicht: Einsatz ---------- */
@@ -486,7 +490,7 @@ const s1=nrm(a.kunde.strasse).split(' ')[0],s2=nrm(b.kunde.strasse).split(' ')[0
 const akten={};
 const ext=n=>{const i=String(n).lastIndexOf('.');return i>0?n.slice(i+1).toUpperCase().slice(0,4):'Datei'};
 function tabVerlauf(o){const same=Object.values(L.orders).filter(x=>x.id!==o.id&&sameKunde(x,o)).sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
-return`<h2>Frühere Einsätze bei diesem Kunden</h2>${same.length?`<div class="hist">${same.map(x=>`<button class="hrow" data-act="open" data-id="${esc(x.id)}"><span class="kind">${kindHtml(x.art)}</span><span class="hm"><span><b>${esc(dShort(x.datum)||'ohne Datum')}</b> · ${esc(x.art)}${x.nr?' · '+esc(x.nr):''}${(t=>t?' · '+esc(t):'')(x.art==='Abholung'?kartTxt(x):matTxt(x))}${x.status==='abgeschlossen'?' · <span class="okc">✓ abgeschlossen</span>':''}</span><span class="mut">${esc(String(x.taetigkeiten||x.beschreibung||'').replace(/\s+/g,' ').slice(0,160))}</span></span></button>`).join('')}</div>`:'<p class="mut">Keine früheren Einsätze in der App.</p>'}
+return`<h2>Frühere Einsätze bei diesem Kunden</h2>${same.length?`<div class="hist">${same.map(x=>`<button class="hrow" data-act="open" data-id="${esc(x.id)}"><span class="kind">${kindHtml(x.art)}</span><span class="hm"><span><b>${esc(dShort(x.datum)||'ohne Datum')}</b> · ${esc(x.art)}${x.nr?' · '+esc(x.nr):''}${(t=>t?' · '+esc(t):'')(x.art==='Abholung'?kartTxt(x):matTxt(x))}${x.status==='abgeschlossen'?' · <span class="okc">✓ erledigt</span>':''}</span><span class="mut">${esc(String(x.taetigkeiten||x.beschreibung||'').replace(/\s+/g,' ').slice(0,160))}</span></span></button>`).join('')}</div>`:'<p class="mut">Keine früheren Einsätze in der App.</p>'}
 <h2>Kundenordner in OneDrive</h2><div id="akten">${aktenHtml(o)}</div>`}
 function aktenHtml(o){if(auth!=='ok')return'<p class="mut">Sichtbar, sobald Sie mit Microsoft angemeldet sind.</p>';
 if(!online())return'<p class="mut">Offline – der Kundenordner ist nur mit Internet sichtbar.</p>';
@@ -755,13 +759,13 @@ $('#main').addEventListener('change',e=>{const el=e.target;const f=el.dataset.f;
 const m=/^((?:duschen\.\d+\.)?material)\.(\d+)\.nr$/.exec(f);if(m&&el.value){const known=matCatalog().find(x=>nrm(x.nr)===nrm(el.value)&&x.bez);const row=getPath(o,m[1])[+m[2]];if(known&&row&&!row.bez){row.bez=known.bez;if(!row.einheit)row.einheit=known.einheit;save(o);render()}}});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;const a=b.dataset.act,v=b.dataset.v,o=cur();
 switch(a){
-case'open':curId=b.dataset.id;view='order';tab=L.orders[curId].status==='abgeschlossen'?'rapport':'einsatz';edit=false;render();scrollTo(0,0);break;
-case'back':view='list';edit=false;render();break;
+case'open':if(view==='list')listY=scrollY;curId=b.dataset.id;view='order';tab=L.orders[curId].status==='abgeschlossen'?'rapport':'einsatz';edit=false;render();scrollTo(0,0);break;
+case'back':view='list';edit=false;render();if(listY!=null)scrollTo(0,listY);break;   // zurück an die gleiche Stelle in der Liste
 case'tab':tab=v;edit=false;render();scrollTo(0,0);break;
 case'filter':L.ui.filter=v;render();break;
 case'day':{const d=parseD(L.ui.day)||new Date();d.setDate(d.getDate()+(+v));L.ui.day=iso(d);render();break}
 case'today':L.ui.day=iso(new Date());render();break;
-case'allDays':L.ui.day='';render();break;
+case'allDays':L.ui.day='';render();scrollToToday();break;
 case'sync':toast('Gleicht mit OneDrive ab…');L.kunden=null;syncAll();break;
 case'login':login();break;
 case'logout':ask('Abmelden?','Die Daten auf diesem iPad bleiben erhalten.','Abmelden',logout);break;
@@ -939,12 +943,13 @@ return d}
 
 /* ---------- Start ---------- */
 if(L.ui.view==='order'&&L.orders[L.ui.cur]){view='order';curId=L.ui.cur;tab=L.ui.tab||'einsatz'}
-render();
+try{history.scrollRestoration='manual'}catch(e){}
+render();if(view==='list'&&!L.ui.day)scrollToToday();
 setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},15000);   // laufende Arbeitszeit
-(async()=>{await initAuth();await refreshOutSum();render();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
+(async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=22;
+const APPV=23;
 if('serviceWorker' in navigator&&location.protocol==='https:'){
 const hadSW=!!navigator.serviceWorker.controller;let newV=false;
 const idle=()=>!syncing&&!$('#ov').classList.contains('on')&&   // Entwürfe (Unterschrift, Anmerkung) sind gespeichert und überstehen das Neuladen
