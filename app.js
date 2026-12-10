@@ -455,7 +455,7 @@ $('#main').innerHTML=`<div id="banner">${bannerHtml()}</div><div id="lbody">${in
 <nav class="daybar" aria-label="Tage und Suche"><div class="dbar">
 <div class="dnav"><button class="sq" data-act="day" data-v="-1" aria-label="Vorheriger Tag">${IC.l}</button><span class="lbl" title="${esc(dayLbl)}" aria-label="${esc(dayLbl)}">${esc(short)}</span><button class="sq" data-act="day" data-v="1" aria-label="Nächster Tag">${IC.r}</button></div>
 <label class="search" aria-label="Suchen">${IC.search}<input id="q" type="search" placeholder="Name, Ort, Nummer, Modell…" value="${esc(L.ui.q||'')}" enterkeyhint="search"></label>
-<div class="dright"><button class="chip" data-act="today" aria-pressed="${L.ui.day===today}">Heute</button><button class="chip" data-act="allDays" aria-pressed="${!L.ui.day}">Verlauf</button>${auth==='ok'?`<button class="sq" data-act="sync" aria-label="Mit OneDrive abgleichen">${IC.sync}</button>`:''}</div>
+<div class="dright"><button class="chip" data-act="today" aria-pressed="${L.ui.day===today}">Heute</button><button class="chip" data-act="allDays" aria-pressed="${!L.ui.day}">Verlauf</button><button class="sq" data-act="refresh" aria-label="Aktualisieren – App und Aufträge neu laden" title="Aktualisieren">${IC.sync}</button></div>
 </div></nav>`}
 function card(o){const done=o.status==='abgeschlossen';const adr=o.art==='Abholung'?[o.abhol.name,...abhAdr(o)].filter(Boolean).join(', '):[o.kunde.strasse,clean(`${o.kunde.plz} ${o.kunde.ort}`)].filter(Boolean).join(', ');
 const wait=(outSum[o.id]||[]).length,fl=o.folge.filter(x=>x!=='Erledigt');
@@ -829,6 +829,7 @@ case'allDays':L.ui.day='';render();scrollToToday();break;
 case'olderUp':scrollTo({top:0,behavior:'smooth'});break;
 case'fx':if(window.rapportFx){const nv=!rapportFx.on();rapportFx.set(nv);b.setAttribute('aria-pressed',nv);const x=b.querySelector('b');if(x)x.textContent=nv?'ein':'aus'}break;
 case'sync':toast('Gleicht mit OneDrive ab…');L.kunden=null;syncAll();break;
+case'refresh':refreshAll();break;
 case'login':login();break;
 case'logout':ask('Abmelden?','Die Daten auf diesem iPad bleiben erhalten.','Abmelden',logout);break;
 case'retryOut':processOutbox();break;
@@ -1091,16 +1092,33 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=43;
-/* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung) */
-try{const pv=+localStorage.getItem('rapport-ac-appv')||0;if(pv<APPV&&(pv||(navigator.serviceWorker&&navigator.serviceWorker.controller)))setTimeout(()=>toast('App aktualisiert – Version '+APPV),700);localStorage.setItem('rapport-ac-appv',String(APPV))}catch(e){}
+const APPV=44;
+/* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung);
+   nach dem Knopf «Aktualisieren» melden, dass neu geladen wurde */
+try{const pv=+localStorage.getItem('rapport-ac-appv')||0,rf=sessionStorage.getItem('rapport-ac-refresh');sessionStorage.removeItem('rapport-ac-refresh');
+if(pv<APPV&&(pv||rf||(navigator.serviceWorker&&navigator.serviceWorker.controller)))setTimeout(()=>toast('App aktualisiert – Version '+APPV),700);
+else if(rf)setTimeout(()=>toast(rf==='off'?'Kein Empfang – Aufträge gleichen ab, sobald Empfang da ist':'Aktualisiert – Version '+APPV),700);
+localStorage.setItem('rapport-ac-appv',String(APPV))}catch(e){}
+/* Knopf «Aktualisieren» (unten rechts, Version 44): neue App-Version holen und die ganze App neu laden.
+   Beim Neustart gleicht die App die Aufträge mit OneDrive ab. Ein laufender Abgleich darf zuerst fertig werden (max. 15 s);
+   was noch nicht hochgeladen ist, bleibt gespeichert und geht nach dem Neuladen weiter. */
+let swReg=null,refreshing=false;
+async function refreshAll(){if(refreshing)return;refreshing=true;
+const off=!online();toast(off?'Kein Empfang – App wird aus dem Speicher neu geladen…':'Wird aktualisiert…');
+try{sessionStorage.setItem('rapport-ac-refresh',off?'off':'1')}catch(e){}
+if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+for(let i=0;i<30&&syncing;i++)await new Promise(r=>setTimeout(r,500));
+if(swReg&&!off){try{await Promise.race([swReg.update(),new Promise(r=>setTimeout(r,6000))])}catch(e){}
+const w=swReg.installing||swReg.waiting;   // neue Version gefunden: warten, bis sie bereit ist
+if(w)await new Promise(r=>{const t=setTimeout(r,15000),chk=()=>{if(w.state==='activated'||w.state==='redundant'){clearTimeout(t);r()}};w.addEventListener('statechange',chk);chk()})}
+location.reload()}
 if('serviceWorker' in navigator&&location.protocol==='https:'){
 const hadSW=!!navigator.serviceWorker.controller;let newV=false;
 const idle=()=>!syncing&&!$('#ov').classList.contains('on')&&   // Entwürfe (Unterschrift, Anmerkung) sind gespeichert und überstehen das Neuladen
 !(document.activeElement&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName));
 const tryReload=()=>{if(newV&&(document.visibilityState==='hidden'||idle())){location.reload();return true}return false};
 navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadSW||newV)return;newV=true;if(!tryReload())toast('Neue App-Version bereit – wird nach dieser Eingabe geladen')});
-navigator.serviceWorker.register('sw.js').then(reg=>{
+navigator.serviceWorker.register('sw.js').then(reg=>{swReg=reg;
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reg.update().catch(()=>{});tryReload()});
 setInterval(()=>{reg.update().catch(()=>{});tryReload()},5*60e3)}).catch(()=>{})}
 window.rapportDebug={L:()=>L,ki:id=>kiTxt(L.orders[id]),makePdf:id=>makePdf(L.orders[id]),send:()=>sendSt,mailto:url=>sendSt&&mailtoUrl(sendSt,url),sig:()=>mailSig(),inject:o=>{const n=norm(o,o.id);L.orders[n.id]=n;persist();render()},folderName:id=>folderName(L.orders[id]),match:(id,list)=>matchKunden(L.orders[id],list),put:(p,b,t)=>putFile(p,b,t),del:p=>gfetch(pathUrl(p),{method:'DELETE'}).then(r=>r.status),g:(u,opt)=>gfetch(u,opt),path:pathUrl,list:p=>listChildren(p),odScan:id=>odScan(L.orders[id]),odShow:(id,items)=>{odSt={oid:id,busy:false,sel:new Set(),typ:'vorher',items,root:odRoot(L.orders[id])};odDraw()}};
