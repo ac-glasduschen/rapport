@@ -2,7 +2,7 @@
    Zwei Ebenen:
    - #drops: ruhende Tropfen und Perlen. Wird nur neu gezeichnet, wenn sich dort etwas ändert.
    - #drops2: fallende und laufende Tropfen mit ihrer Spur. Läuft nur, solange sich etwas bewegt (etwa 30 Bilder/s).
-   Tropfen: schlank, unten breit, oben spitz. Fast klar wie Wasser; Licht von oben links:
+   Ruhende Tropfen: klein und rund. Laufende Tropfen: schlank, unten breit, oben spitz. Fast klar wie Wasser; Licht von oben links:
    Glanzpunkt und Lichtbogen, weicher dunkler Innenrand, gebündeltes Licht unten, Schatten nur neben dem Tropfen.
    Ruhende Tropfen werden gleichmässig über den Bildschirm verteilt.
    Laufende Tropfen wandern ungleichmässig schräg nach links und rechts, bleiben kurz hängen,
@@ -18,12 +18,12 @@
 
   const mk = id => { const c = document.createElement('canvas'); c.id = id; c.className = 'dropfx'; c.setAttribute('aria-hidden', 'true'); document.body.appendChild(c); return c; };
   const cS = mk('drops'), cD = mk('drops2'), xS = cS.getContext('2d'), xD = cD.getContext('2d');
-  let W = 0, H = 0, K = 1, BIG = 24, BEADS = 46, MAXRUN = 4;
+  let W = 0, H = 0, K = 1, BIG = 14, BEADS = 26, MAXRUN = 3;
   function size() {
     const old = [W, H], dpr = Math.min(2, window.devicePixelRatio || 1);
     W = innerWidth; H = innerHeight;
     const small = Math.min(W, H) < 600;
-    K = small ? .8 : 1; BIG = small ? 13 : 24; BEADS = small ? 26 : 46; MAXRUN = small ? 3 : 4;
+    K = small ? .8 : 1; BIG = small ? 8 : 14; BEADS = small ? 15 : 26; MAXRUN = small ? 2 : 3;
     for (const c of [cS, cD]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); c.style.width = W + 'px'; c.style.height = H + 'px'; }
     xS.setTransform(dpr, 0, 0, dpr, 0, 0); xD.setTransform(dpr, 0, 0, dpr, 0, 0);
     return old;
@@ -31,25 +31,25 @@
   size();
 
   /* ---------- Zeichnen ---------- */
-  const SL = .86;   // Tropfen sind schmaler als hoch
   /* Umriss: Kugel unten (Mitte 0,0), nach oben ein spitzer Hals der Länge T mit halber Spitzenbreite tw */
   function shape(c, r, T, tw, keep) {
     const ty = -r - T, k2 = tw * 2 + r * .14;
     if (!keep) c.beginPath();
     c.moveTo(r, 0);
     c.arc(0, 0, r, 0, Math.PI, false);
+    if (T < r * .02) { c.arc(0, 0, r, Math.PI, TAU, false); c.closePath(); return; }   // ruhender Tropfen: rund
     c.bezierCurveTo(-r, -r * .85, -k2, ty + T * .42, -tw, ty);
     c.quadraticCurveTo(0, ty - tw * 1.1, tw, ty);
     c.bezierCurveTo(k2, ty + T * .42, r, -r * .85, r, 0);
     c.closePath();
   }
-  const tailLen = (r, tail) => r * (.3 + tail * 1.6);
+  const tailLen = (r, tail) => r * (Math.min(tail * 3, .3) + tail * 1.6);
   const RIM = [[1.3, .045], [.8, .06], [.44, .09], [.18, .16]];   // weicher Innenrand: mehrfach breit gestrichen
 
   function drawDrop(c, x, y, r, o) {
     const tail = o.tail || 0, a = o.a == null ? 1 : o.a, sx = o.sx || 1;
     if (r < .8 || a <= .01) return;
-    const T = tailLen(r, tail), tw = r * (.075 + Math.min(1, tail) * .035), top = -r - T;
+    const T = tailLen(r, tail), tw = r * (.075 + Math.min(1, tail) * .035), top = -r - T, SL = 1 - Math.min(1, tail) * .16;   // je länger der Hals, desto schlanker
     c.save(); c.globalAlpha = a; c.translate(x, y); c.rotate(o.ang || 0); c.scale(SL * sx, 1 / sx);
     // Schatten auf dem Glas: unten rechts, nur neben dem Tropfen (innen bleibt er klar), weicher Rand
     c.save(); c.beginPath(); c.rect(-r * 3, top - r, r * 6, T + r * 5); shape(c, r, T, tw, true); c.clip('evenodd');
@@ -184,9 +184,9 @@
     }
     return best;
   }
-  const bigR = () => { const u = Math.random(); return (u < .4 ? rnd(5.5, 8) : u < .8 ? rnd(8, 11.5) : rnd(11.5, 15)) * K; };
-  function addStatic(r) { const [x, y] = place(r, .02, .97); stat.push({ x, y, r, tail: rnd(.3, .75), ang: rnd(-.12, .12), born: clock(), life: 0, big: true }); }
-  function addBead() { const r = rnd(1.8, 5.2) * K; const [x, y] = place(r, 0, 1); stat.push({ x, y, r, tail: rnd(.12, .4), ang: rnd(-.15, .15), born: clock(), life: 0, big: false }); }
+  const bigR = () => { const u = Math.random(); return (u < .5 ? rnd(3.8, 6) : u < .88 ? rnd(6, 8.5) : rnd(8.5, 10.5)) * K; };
+  function addStatic(r) { const [x, y] = place(r, .02, .97); stat.push({ x, y, r, tail: 0, ang: 0, born: clock(), life: 0, big: true }); }
+  function addBead() { const r = rnd(1.3, 3.2) * K; const [x, y] = place(r, 0, 1); stat.push({ x, y, r, tail: 0, ang: 0, born: clock(), life: 0, big: false }); }
   function drawStat(c, s, now) {
     let a = 1, r = s.r;
     if (s.life) { const f = 1 - (now - s.born) / s.life; if (f <= 0) return; a = Math.min(1, f * 2.5); r = s.r * (.55 + .45 * f); }
@@ -206,13 +206,13 @@
   }
   /* ein Tropfen fällt auf die Scheibe: bleibt liegen oder läuft nach kurzer Zeit los */
   function land(stay) {
-    const r = stay ? bigR() : rnd(9, 13) * K, [x, y] = place(r, .03, stay ? .95 : .55);
+    const r = stay ? bigR() : rnd(7, 10) * K, [x, y] = place(r, .03, stay ? .95 : .55);
     const m = newMover(x, y, r, 'land'); m.stay = stay; m.wob = clock();
-    if (stay) { m.tail = rnd(.3, .75); m.ang = rnd(-.12, .12); }
+    if (stay) m.tail = 0;
   }
   /* ein ruhender grosser Tropfen wird zu schwer und beginnt zu laufen */
   function release() {
-    const c = stat.filter(s => s.big && s.r >= 8 * K && s.y < H * .85); if (!c.length) return false;
+    const c = stat.filter(s => s.big && s.r >= 6.5 * K && s.y < H * .85); if (!c.length) return false;
     const s = c[Math.random() * c.length | 0]; stat.splice(stat.indexOf(s), 1); statDirty = true;
     const m = newMover(s.x, s.y, s.r, 'hold'); m.tail = s.tail; m.ang = s.ang || 0; m.hold = rnd(.3, 1.2); return true;
   }
@@ -242,7 +242,7 @@
       m.ns -= dt;
       if (m.ns <= 0) {
         if (Math.random() < .17 && m.t > .6) { m.st = 0; m.ns = rnd(.25, 1.1); }
-        else { m.st = (30 + (m.r / K - 6) * 10) * rnd(.5, 1.5) * K; m.ns = rnd(.2, .85); }
+        else { m.st = (36 + (m.r / K - 6) * 10) * rnd(.5, 1.5) * K; m.ns = rnd(.2, .85); }
       }
       // Richtung pendelt unregelmässig schräg nach links und rechts
       m.nk -= dt;
@@ -279,7 +279,7 @@
         const s = stat[j]; if (s.src === m) continue;
         if (s.y > m.y - m.r * .6 && Math.hypot(s.x - m.x, s.y - m.y) < m.r * .9 + s.r * .8) {
           const v1 = m.r ** 3, v2 = s.r ** 3;
-          m.x += (s.x - m.x) * v2 / (v1 + v2) * .8; m.r = Math.min(18 * K, Math.cbrt(v1 + v2)); m.wob = now;
+          m.x += (s.x - m.x) * v2 / (v1 + v2) * .8; m.r = Math.min(13 * K, Math.cbrt(v1 + v2)); m.wob = now;
           if (v2 > v1 * .1) { m.st = Math.max(m.st, 90 * K); m.ns = Math.max(m.ns, .3); }
           stat.splice(j, 1); statDirty = true;
         }
