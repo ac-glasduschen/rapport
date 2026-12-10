@@ -395,9 +395,11 @@ return h}
 function renderBanner(){const b=$('#banner');if(b)b.innerHTML=bannerHtml();setSync()}
 /* Verlauf: heute (oder der nächste Tag mit Einsätzen) steht oben unter der Kopfzeile, ältere Einsätze darüber */
 let listY=null;
+/* beim Drehen (hoch/quer) die Höhe der Kopfzeile für die mitlaufende Suche neu messen */
+addEventListener('resize',()=>{const h=$('#hd');if(h)document.documentElement.style.setProperty('--hh',h.offsetHeight+'px')});
 function scrollToToday(){const t=iso(new Date()),gs=[...document.querySelectorAll('#main .grp[data-d]')].filter(x=>x.dataset.d);
 const el=document.querySelector('#main .older')||gs.find(x=>x.dataset.d>=t);if(!el){scrollTo(0,gs.length?document.documentElement.scrollHeight:0);return}
-const hh=(($('#hd')||{}).offsetHeight||0)+((document.querySelector('#main>.tools')||{}).offsetHeight||0);scrollTo(0,Math.max(0,el.getBoundingClientRect().top+scrollY-hh-6))}
+const tl=document.querySelector('#main>.tools'),hh=(($('#hd')||{}).offsetHeight||0)+(tl&&getComputedStyle(tl).position==='sticky'?tl.offsetHeight:0);scrollTo(0,Math.max(0,el.getBoundingClientRect().top+scrollY-hh-6))}
 function renderList(){
 const today=iso(new Date());const q=(L.ui.q||'').toLowerCase().trim();
 /* Version 21: kein Filter Offen/Abgeschlossen und kein "Neuer Einsatz" mehr (Einsätze kommen vom PC).
@@ -495,7 +497,7 @@ const s1=nrm(a.kunde.strasse).split(' ')[0],s2=nrm(b.kunde.strasse).split(' ')[0
 const akten={};
 const ext=n=>{const i=String(n).lastIndexOf('.');return i>0?n.slice(i+1).toUpperCase().slice(0,4):'Datei'};
 function tabVerlauf(o){const same=Object.values(L.orders).filter(x=>x.id!==o.id&&sameKunde(x,o)).sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
-return`<h2>Frühere Einsätze bei diesem Kunden</h2>${same.length?`<div class="hist">${same.map(x=>`<button class="hrow" data-act="open" data-id="${esc(x.id)}"><span class="kind">${kindHtml(x.art)}</span><span class="hm"><span><b>${esc(dShort(x.datum)||'ohne Datum')}</b> · ${esc(x.art)}${x.nr?' · '+esc(x.nr):''}${(t=>t?' · '+esc(t):'')(x.art==='Abholung'?kartTxt(x):matTxt(x))}${x.status==='abgeschlossen'?' · <span class="okc">✓ erledigt</span>':''}</span><span class="mut">${esc(String(x.taetigkeiten||x.beschreibung||'').replace(/\s+/g,' ').slice(0,160))}</span></span></button>`).join('')}</div>`:'<p class="mut">Keine früheren Einsätze in der App.</p>'}
+return`<h2>Frühere Einsätze bei diesem Kunden</h2>${same.length?`<div class="hist">${same.map(x=>`<button class="hrow${x.status==='abgeschlossen'?' done':''}" data-act="open" data-id="${esc(x.id)}"><span class="kind">${kindHtml(x.art)}</span><span class="hm"><span><b>${esc(dShort(x.datum)||'ohne Datum')}</b> · ${esc(x.art)}${x.nr?' · '+esc(x.nr):''}${(t=>t?' · '+esc(t):'')(x.art==='Abholung'?kartTxt(x):matTxt(x))}${x.status==='abgeschlossen'?' · <span class="okc">✓ erledigt</span>':''}</span><span class="mut">${esc(String(x.taetigkeiten||x.beschreibung||'').replace(/\s+/g,' ').slice(0,160))}</span></span></button>`).join('')}</div>`:'<p class="mut">Keine früheren Einsätze in der App.</p>'}
 <h2>Kundenordner in OneDrive</h2><div id="akten">${aktenHtml(o)}</div>`}
 function aktenHtml(o){if(auth!=='ok')return'<p class="mut">Sichtbar, sobald Sie mit Microsoft angemeldet sind.</p>';
 if(!online())return'<p class="mut">Offline – der Kundenordner ist nur mit Internet sichtbar.</p>';
@@ -955,7 +957,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=26;
+const APPV=27;
 /* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung) */
 try{const pv=+localStorage.getItem('rapport-ac-appv')||0;if(pv<APPV&&(pv||(navigator.serviceWorker&&navigator.serviceWorker.controller)))setTimeout(()=>toast('App aktualisiert – Version '+APPV),700);localStorage.setItem('rapport-ac-appv',String(APPV))}catch(e){}
 if('serviceWorker' in navigator&&location.protocol==='https:'){
