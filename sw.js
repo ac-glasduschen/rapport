@@ -39,8 +39,9 @@
    Version 34: Wasserfilm so breit wie der Tropfen, läuft lang spitz aus; laufende Tropfen stocken fein, kommen auch von oben ins Bild. Sammel-Abholung (sammel) verteilt ihre Kartons nicht auf einzelne Aufträge.
    Version 35: Sammel-Abholung mit Ladeliste pro Kunde (kleine Zähler für Kartons und Pakete, Total automatisch); Titel 'Aufträge' statt 'Einsätze'.
    Version 36: Ladeliste – pro Zeile «Eingeladen» / «Nicht vor Ort» (zählt nicht ins Total) und Zeile entfernen (mit Rückfrage).
-   Version 37: Offline – bei schwachem Empfang startet die App nach 3 s aus dem Speicher; nach einem Funkloch meldet sie sich selbst wieder an. */
-const VERSION = 'rapport-ac-37';
+   Version 37: Offline – bei schwachem Empfang startet die App nach 3 s aus dem Speicher; nach einem Funkloch meldet sie sich selbst wieder an.
+   Version 38: hell oder dunkel wie das iPad (Dunkelmodus), Logo im Dunkeln hell; Unterschriftfeld bleibt weiss. */
+const VERSION = 'rapport-ac-38';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg', './apple-maps.svg',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js', './drops.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];

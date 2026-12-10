@@ -4,8 +4,8 @@
    COLOUR ice ground #eef6f9, deep water #0E5F86 for actions, aqua #3EA6C8 accents, charcoal #2F3033 from the script
    TYPE Marcellus (the logo's roman caps) for titles + Source Sans 3
    LAYOUT frosted sticky bar with logo + pill tabs, rounded cards in one column up to 980px; stacks on phones */
-/* Immer hell mit weissem Hintergrund – auch wenn iPad/Handy auf Dunkelmodus stehen (Wunsch Toni, Version 21) */
-:root{color-scheme:light;--bg:light-dark(#ffffff,#0c171c);--ink:light-dark(#22282b,#e6f1f5);--mut:light-dark(#5d6b72,#9fb3bc);--line:light-dark(#d6e6ec,#24363e);--soft:light-dark(#e3f1f6,#16262e);--card:light-dark(#ffffff,#122028);--wine:#0E5F86;--wine2:light-dark(#0E5F86,#7cc6de);--red:#3EA6C8;--char:#2F3033;--ok:light-dark(#1f7a4d,#5cc58f);--warn:light-dark(#9a5b00,#f0b35a);--shadow:0 2px 10px light-dark(rgba(14,95,134,.10),rgba(0,0,0,.35))}
+/* Hell oder dunkel wie das iPad/Handy (Wunsch Toni, Version 38; vorher immer hell). Dunkle Farben: zweiter Wert in light-dark() und Block "Dunkelansicht" unten */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c171c);--ink:light-dark(#22282b,#e6f1f5);--mut:light-dark(#5d6b72,#9fb3bc);--line:light-dark(#d6e6ec,#24363e);--soft:light-dark(#e3f1f6,#16262e);--card:light-dark(#ffffff,#122028);--wine:#0E5F86;--wine2:light-dark(#0E5F86,#7cc6de);--red:#3EA6C8;--char:#2F3033;--ok:light-dark(#1f7a4d,#5cc58f);--warn:light-dark(#9a5b00,#f0b35a);--shadow:0 2px 10px light-dark(rgba(14,95,134,.10),rgba(0,0,0,.35))}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
@@ -204,8 +204,8 @@ fieldset:disabled{opacity:.75}
 .lad>.btn{margin-top:10px}
 .lsts{display:inline-flex;gap:6px}
 .lst{min-height:36px;padding:0 12px;font-size:14px;font-weight:600;white-space:nowrap}
-.lst.ok.on{background:var(--ok);border-color:var(--ok);color:#fff}
-.lst.fehlt.on{background:var(--warn);border-color:var(--warn);color:#fff}
+.lst.ok.on{background:#1f7a4d;border-color:#1f7a4d;color:#fff}
+.lst.fehlt.on{background:#9a5b00;border-color:#9a5b00;color:#fff}
 .ladr.ok .ladt{color:var(--ok)}
 .ladr.ok .ladt::before{content:'✓ ';font-weight:700}
 .ladr.fehlt .ladt{color:var(--mut);text-decoration:line-through}
@@ -360,3 +360,24 @@ main{padding-block:12px 84px}
 .card{min-height:92px}.older{margin-top:12px;padding:6px 16px;font-size:15px}
 #toast{bottom:calc(64px + env(safe-area-inset-bottom,0px))}}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
+/* Dunkelansicht: folgt dem iPad (Einstellungen > Anzeige & Helligkeit > Dunkel) */
+@media (prefers-color-scheme:dark){
+header{background:rgba(12,23,28,.94);color:var(--ink);border-bottom-color:rgba(62,166,200,.28);box-shadow:0 4px 18px rgba(0,0,0,.45)}
+.bar h1{color:var(--ink)}
+.bar h1 small,.sync{color:var(--mut)}
+.ib{color:#7cc6de}
+@media (hover:hover){.ib:hover{background:rgba(124,198,222,.14)}}
+.ib:has(.logo),.ib:has(.logo):hover,.ib:has(.logo):focus,.ib:has(.logo):active{background:transparent}
+.logo,body::before{filter:invert(1) hue-rotate(180deg) brightness(1.15)}   /* Schriftzug hell statt anthrazit, Wasser bleibt blau */
+.sync.need{background:var(--card);color:#ff8a80;border-color:#ff6b61}
+.tabs button{background:rgba(18,32,40,.75);color:#7cc6de;border-color:rgba(124,198,222,.28)}
+.daybar{background:rgba(12,23,28,.96);box-shadow:0 -4px 18px rgba(0,0,0,.45)}
+.grp{color:#9fd8ea}
+.older{color:#7cc6de}
+.card:hover{box-shadow:0 6px 20px rgba(0,0,0,.5)}
+.sendopt.ready,.sendopt:not(:disabled):not([aria-disabled=true]):active{background:#16303b}
+.odp img{background:#16262e}
+.sdfile .err{color:#ff8a80}
+#ov{background:rgba(0,0,0,.6)}
+#toast{border:1px solid #2f4954}
+}
