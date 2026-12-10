@@ -35,8 +35,9 @@
    Version 30: Wassertropfen realistischer (Tropfenform mit Schleier, schräg pendelnd, grössere ruhende Tropfen, zwei Ebenen).
    Version 31: Tropfen schlanker und spitziger, klarer wie Wasser; mehr feste Tropfen gleichmässig verteilt; Wasserfilm breiter, unregelmässig und kürzer.
    Version 32: Tropfen dezenter – ruhende klein und rund, weniger; laufende kleiner.
-   Version 33: Tropfen natürlicher – ruhende rund und leicht unregelmässig; laufende rutschen ruckweise fast gerade nach unten und fliessen zusammen. */
-const VERSION = 'rapport-ac-33';
+   Version 33: Tropfen natürlicher – ruhende rund und leicht unregelmässig; laufende rutschen ruckweise fast gerade nach unten und fliessen zusammen.
+   Version 34: Wasserfilm so breit wie der Tropfen, läuft lang spitz aus; laufende Tropfen stocken fein, kommen auch von oben ins Bild. Sammel-Abholung (sammel) verteilt ihre Kartons nicht auf einzelne Aufträge. */
+const VERSION = 'rapport-ac-34';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg', './apple-maps.svg',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js', './drops.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];

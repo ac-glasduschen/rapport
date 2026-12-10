@@ -1,14 +1,16 @@
 /* Wassertropfen auf der Glasscheibe – über der ganzen App, passend zum Logo (Glasduschen).
    Zwei Ebenen:
    - #drops: ruhende Tropfen und Perlen. Wird nur neu gezeichnet, wenn sich dort etwas ändert.
-   - #drops2: laufende Tropfen mit ihrer Wasserspur. Läuft nur, solange sich etwas bewegt.
+   - #drops2: laufende Tropfen mit ihrem Wasserfilm. Läuft nur, solange sich etwas bewegt.
    Ruhende Tropfen: rund, aber nie ganz gleichmässig (leicht unregelmässiger Rand, unten etwas voller).
-   Laufende Tropfen: unten rund, oben schmal in die Wasserspur übergehend.
+   Laufende Tropfen: unten rund und dick, oben flach auslaufend in den Wasserfilm (dort keine Kante).
+   Wasserfilm: am Tropfen so breit wie der Tropfen, läuft über eine lange Strecke spitz aus,
+   mit unregelmässigen Rändern; trocknet langsam ein und lässt vereinzelt Perlen zurück.
    Aussehen wie Wasser: fast klar, oben etwas dunkler, unten hell (Lichtbrechung), weicher dunkler Rand,
    ein Glanzpunkt oben links (Licht von oben links), feiner Schatten nur neben dem Tropfen.
-   Bewegung wie auf einer echten Scheibe: die Tropfen rutschen ruckweise – laufen an, bleiben kurz hängen, rutschen weiter;
-   grössere sind schneller. Sie laufen fast gerade nach unten mit sanften Bögen und verlieren unterwegs Wasser an die Spur.
-   Treffen sie auf einen anderen Tropfen, fliessen sie zusammen. Die Spur trocknet von den Rändern her ein und lässt Perlen zurück.
+   Bewegung wie auf einer echten Scheibe: die Tropfen kommen von oben ins Bild oder lösen sich von einem ruhenden Tropfen,
+   rutschen ruckweise (laufen an, stocken, bleiben kurz hängen), grössere schneller, fast gerade nach unten
+   mit kleinen seitlichen Versätzen. Unterwegs verlieren sie Wasser; treffen sie einen anderen Tropfen, fliessen sie zusammen.
    Berührungen gehen durch (pointer-events: none). Ein/aus: Einstellungen › Darstellung. */
 (() => {
   const KEY = 'rapport-ac-fx';
@@ -47,8 +49,7 @@
     for (let i = 0; i < N; i++) { const j = (i + 1) % N; c.quadraticCurveTo(BX[i], BY[i], (BX[i] + BX[j]) / 2, (BY[i] + BY[j]) / 2); }
     c.closePath();
   }
-  /* laufender Tropfen: unten rund (Mitte 0,0), nach oben schmaler bis zur Breite der Wasserspur (halbe Breite tw).
-     Ohne Hals (tail 0) ist es ein Kreis. */
+  /* laufender Tropfen: unten rund (Mitte 0,0), nach oben etwas schmaler (halbe Breite tw). Ohne Hals (tail 0) ein Kreis. */
   const geo = (r, tail) => { const e = Math.min(1, tail / .35); return { T: r * tail * 1.5, e, tw: r * .42 * e, SL: 1 - Math.min(1, tail) * .12 }; };
   function runPath(c, r, g, keep) {
     const { T, e, tw } = g, ty = -r - T, c1 = r * .5523 + T * .45, k2 = r * .5523 * (1 - e) + tw * 1.05 * e, cy = ty + T * .35;
@@ -62,8 +63,9 @@
   }
 
   /* ---------- Zeichnen ---------- */
-  /* Wasser: Umriss path(c, keep), Höhe top…bot; gt = Oberkante des Tropfenkörpers (für die Tönung) */
-  function water(c, r, top, bot, gt, path, a) {
+  /* Wasser: Umriss path(c, keep), Höhe top…bot; gt = Oberkante des Tropfenkörpers (für die Tönung).
+     soft: laufender Tropfen – oben ohne Kante und ohne Tönung, dort geht er flach in den Wasserfilm über */
+  function water(c, r, top, bot, gt, path, a, soft) {
     // Schatten auf dem Glas unten rechts, nur neben dem Tropfen (innen bleibt er klar)
     c.save(); c.beginPath(); c.rect(-r * 4, top - r * 2, r * 8, bot - top + r * 4); path(c, true); c.clip('evenodd');
     c.translate(r * .12, r * .22); path(c); c.fillStyle = 'rgba(0,28,44,.08)'; c.fill();
@@ -71,11 +73,12 @@
     path(c); c.save(); c.clip();
     // Wasserkörper: fast klar, oben ein Hauch dunkler, unten heller
     let g = c.createLinearGradient(0, gt, 0, bot);
-    g.addColorStop(0, 'rgba(0,42,66,.2)'); g.addColorStop(.5, 'rgba(0,42,66,.06)'); g.addColorStop(.8, 'rgba(255,255,255,.08)'); g.addColorStop(1, 'rgba(255,255,255,.32)');
+    g.addColorStop(0, soft ? 'rgba(0,42,66,.03)' : 'rgba(0,42,66,.2)'); g.addColorStop(.5, 'rgba(0,42,66,.07)'); g.addColorStop(.8, 'rgba(255,255,255,.08)'); g.addColorStop(1, 'rgba(255,255,255,.32)');
     c.fillStyle = g; c.fillRect(-r * 2, top - 1, r * 4, bot - top + 2);
     // weicher dunkler Rand innen (Lichtbrechung): oben und seitlich, unten fast keiner
     g = c.createLinearGradient(0, gt, 0, bot);
-    g.addColorStop(0, 'rgba(0,34,54,.9)'); g.addColorStop(.6, 'rgba(0,34,54,.7)'); g.addColorStop(.88, 'rgba(0,34,54,.1)'); g.addColorStop(1, 'rgba(0,34,54,0)');
+    g.addColorStop(0, soft ? 'rgba(0,34,54,0)' : 'rgba(0,34,54,.9)'); if (soft) g.addColorStop(.4, 'rgba(0,34,54,.7)');
+    g.addColorStop(.6, 'rgba(0,34,54,.7)'); g.addColorStop(.88, 'rgba(0,34,54,.1)'); g.addColorStop(1, 'rgba(0,34,54,0)');
     c.strokeStyle = g; c.lineJoin = 'round';
     c.globalAlpha = a * .16; c.lineWidth = r * .8; path(c); c.stroke();
     c.globalAlpha = a * .3; c.lineWidth = r * .34; path(c); c.stroke();
@@ -89,10 +92,11 @@
     g.addColorStop(0, 'rgba(255,255,255,.42)'); g.addColorStop(1, 'rgba(255,255,255,0)');
     c.fillStyle = g; c.fillRect(-r, -r * .3, r * 2, r * 1.5);
     c.restore();
-    // feine Kante: oben dunkel, unten hell
+    // feine Kante: oben dunkel (beim laufenden Tropfen oben keine), unten hell
     path(c);
-    g = c.createLinearGradient(0, top, 0, bot);
-    g.addColorStop(0, 'rgba(0,32,50,.5)'); g.addColorStop(.62, 'rgba(0,32,50,.32)'); g.addColorStop(1, 'rgba(255,255,255,.6)');
+    g = c.createLinearGradient(0, soft ? gt : top, 0, bot);
+    g.addColorStop(0, soft ? 'rgba(0,32,50,0)' : 'rgba(0,32,50,.5)'); if (soft) g.addColorStop(.42, 'rgba(0,32,50,.4)');
+    g.addColorStop(.62, 'rgba(0,32,50,.32)'); g.addColorStop(1, 'rgba(255,255,255,.6)');
     c.lineWidth = Math.max(.55, r * .045); c.strokeStyle = g; c.stroke();
   }
   /* Glanz – das Licht kommt immer von oben links (wird nicht mitgedreht) */
@@ -110,11 +114,16 @@
     water(c, r, -r * 1.1, r * 1.15, -r * 1.1, (cc, keep) => blobPath(cc, r, b, keep), a);
     c.restore(); gloss(c, x, y, r, 1, a);
   }
-  function drawRunner(c, x, y, r, tail, ang, a) {
-    const g = geo(r, tail);
-    c.save(); c.globalAlpha = a; c.translate(x, y); c.rotate(ang); c.scale(g.SL, 1);
-    water(c, r, -r - g.T - g.tw, r, -r * 1.05, (cc, keep) => runPath(cc, r, g, keep), a);
+  function drawRunner(c, x, y, r, tail, ang, a, sx) {
+    const g = geo(r, tail); sx = sx || 1;
+    c.save(); c.globalAlpha = a; c.translate(x, y); c.rotate(ang); c.scale(g.SL * sx, 1 / sx);
+    water(c, r, -r - g.T - g.tw, r, -r * 1.05, (cc, keep) => runPath(cc, r, g, keep), a, true);
     c.restore(); gloss(c, x, y, r, g.SL, a);
+  }
+  /* Umriss eines laufenden Tropfens an seiner Stelle (für die Aussparung im Wasserfilm) */
+  function runnerOutline(c, m, sx) {
+    const g = geo(m.r, m.tail);
+    c.save(); c.translate(m.x, m.y); c.rotate(m.ang); c.scale(g.SL * sx, 1 / sx); runPath(c, m.r, g, true); c.restore();
   }
   /* kleine Perle */
   function bead(c, x, y, r, a) {
@@ -129,57 +138,59 @@
     c.restore();
   }
 
-  /* Wasserspur hinter dem Tropfen: kaum Farbe, unregelmässige Ränder (feine dunkle Kante, innen ein heller Saum),
-     trocknet ungleichmässig ein. Länge begrenzt. */
-  const TRAIL = 2.6;
-  const LX = [], LY = [], RX = [], RY = [], IX = [], IY = [], JX = [], JY = [], F = [];
+  /* Wasserfilm hinter dem laufenden Tropfen: am Tropfen so breit wie der Tropfen, läuft über eine lange Strecke
+     (15–22 Tropfenradien) spitz aus. Fast farblos; feine dunkle Ränder, die unregelmässig verlaufen,
+     innen links ein heller Lichtsaum. Trocknet von hinten und mit der Zeit ein (wird schmaler und blasser). */
+  const TRAIL = 4.5;
+  const LX = [], LY = [], RX = [], RY = [], IX = [], IY = [], JX = [], JY = [], F = [], G = [];
   function pline(c, X, Y, i, j) { c.beginPath(); c.moveTo(X[i], Y[i]); for (let k = i + 1; k <= j; k++) c.lineTo(X[k], Y[k]); }
   function drawTrail(c, tr, now) {
-    const p = tr.pts, m = tr.m; let end = p.length - 1;
+    const p = tr.pts, end = p.length - 1; tr.cut = 0;
     if (end < 1) return;
-    if (m) {   // die Spur endet oben am Hals des Tropfens
-      const g = geo(m.r, m.tail), lim = m.r + g.T + g.tw * .2;
-      while (end > 0 && Math.hypot(p[end].x - m.x, p[end].y - m.y) < lim) end--;
-    }
-    if (end < 1) return;
-    let dist = 0;
+    const m = tr.m, r = m ? m.r : tr.r, SL = m ? geo(m.r, m.tail).SL : 1, len = r * tr.lf;
+    G[0] = 0; for (let i = 1; i <= end; i++) G[i] = G[i - 1] + Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);   // Weg ab dem Anfang der Spur
+    let dist = 0, i0 = 0;
     for (let i = end; i >= 0; i--) {
       const q = p[i];
       if (i < end) dist += Math.hypot(p[i + 1].x - q.x, p[i + 1].y - q.y);
-      const D = Math.max(60, q.w * 36);
-      const f = Math.min(1 - (now - q.t) / (TRAIL * q.k), 1 - Math.max(0, dist - D * .55) / (D * .45));
-      F[i] = f; if (f <= 0) continue;
+      const u = Math.max(0, dist - r * .2) / len;
+      if (u >= 1) { tr.cut = i0 = i + 1; break; }   // hier läuft der Film spitz aus
+      const age = 1 - (now - q.t) / (TRAIL * q.k);
+      F[i] = age <= 0 ? 0 : Math.min(1, age * 2.5) * Math.pow(1 - u, .35);
+      if (F[i] <= 0) continue;
+      const hw = r * .92 * SL * Math.pow(1 - u, .75) * (.45 + .55 * Math.sqrt(age)) * Math.min(1, Math.sqrt(G[i] / (r * 1.4)));   // auch der Anfang läuft rund aus
       const qa = p[Math.max(0, i - 1)], qb = p[Math.min(end, i + 1)];
-      let dx = qb.x - qa.x, dy = qb.y - qa.y; const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
-      const s = .35 + .65 * Math.sqrt(f), l = q.l * s, rr = q.r2 * s;
+      let dx = qb.x - qa.x, dy = qb.y - qa.y; const n = Math.hypot(dx, dy) || 1; dx /= n; dy /= n;
+      const l = hw * (1 + q.wl), rr = hw * (1 + q.wr);
       LX[i] = q.x - dy * l; LY[i] = q.y + dx * l; RX[i] = q.x + dy * rr; RY[i] = q.y - dx * rr;
-      IX[i] = q.x - dy * l * .72; IY[i] = q.y + dx * l * .72; JX[i] = q.x + dy * rr * .74; JY[i] = q.y - dx * rr * .74;
+      IX[i] = q.x - dy * l * .7; IY[i] = q.y + dx * l * .7; JX[i] = q.x + dy * rr * .78; JY[i] = q.y - dx * rr * .78;
     }
-    c.lineJoin = 'round'; c.lineCap = 'butt';
-    for (let i = 0; i < end; i += 4) {
-      const j = Math.min(end, i + 4); let fa = 0, ok = true;
-      let ea = 0; for (let k = i; k <= j; k++) { if (F[k] <= 0) { ok = false; break; } fa += F[k]; ea += p[k].e || 1; }
+    c.lineJoin = 'round'; c.lineCap = 'round';
+    for (let i = i0; i < end; i += 3) {
+      const j = Math.min(end, i + 3); let fa = 0, ea = 0, ok = true;
+      for (let k = i; k <= j; k++) { if (!(F[k] > 0)) { ok = false; break; } fa += F[k]; ea += p[k].e; }
       if (!ok) continue; fa /= j - i + 1; const fe = fa * ea / (j - i + 1);
-      // Film
+      // Film: kaum Farbe, auf dunklem Grund etwas heller
       c.beginPath(); c.moveTo(LX[i], LY[i]);
       for (let k = i + 1; k <= j; k++) c.lineTo(LX[k], LY[k]);
       for (let k = j; k >= i; k--) c.lineTo(RX[k], RY[k]);
-      c.closePath(); c.fillStyle = `rgba(232,245,250,${(.2 * fa).toFixed(3)})`; c.fill();
-      // Ränder
-      c.lineWidth = .9;
-      pline(c, LX, LY, i, j); c.strokeStyle = `rgba(0,50,76,${(.42 * fe).toFixed(3)})`; c.stroke();
-      pline(c, RX, RY, i, j); c.strokeStyle = `rgba(0,50,76,${(.3 * fe).toFixed(3)})`; c.stroke();
-      c.lineWidth = 1.2;
+      c.closePath(); c.fillStyle = `rgba(226,242,249,${(.2 * fa).toFixed(3)})`; c.fill();
+      // Ränder (Wasserkante)
+      c.lineWidth = .8;
+      pline(c, LX, LY, i, j); c.strokeStyle = `rgba(0,48,74,${(.28 * fe).toFixed(3)})`; c.stroke();
+      pline(c, RX, RY, i, j); c.strokeStyle = `rgba(0,48,74,${(.36 * fe).toFixed(3)})`; c.stroke();
+      // Lichtsaum innen
+      c.lineWidth = 1.1;
       pline(c, IX, IY, i, j); c.strokeStyle = `rgba(255,255,255,${(.5 * fa).toFixed(3)})`; c.stroke();
-      c.lineWidth = 1;
-      pline(c, JX, JY, i, j); c.strokeStyle = `rgba(255,255,255,${(.2 * fa).toFixed(3)})`; c.stroke();
+      c.lineWidth = .9;
+      pline(c, JX, JY, i, j); c.strokeStyle = `rgba(255,255,255,${(.15 * fa).toFixed(3)})`; c.stroke();
     }
   }
 
   /* ---------- Zustand ---------- */
   const stat = [];     // ruhende Tropfen und Perlen {x,y,r,b(Form),born,life(0 = bleibt),big,src}
   const movers = [];   // auftreffende, hängende und rutschende Tropfen
-  const trails = [];   // Spuren {pts:[{x,y,w,l,r2,k,e,t}], m}
+  const trails = [];   // Wasserfilme {pts:[{x,y,wl,wr,k,e,t}], m, r, lf, cut}
   let statDirty = true;
 
   /* Platz suchen: von mehreren Zufallspunkten den mit dem meisten Abstand zu allem anderen nehmen (gleichmässig verteilt) */
@@ -209,16 +220,23 @@
   }
 
   function newMover(x, y, r, mode) {
-    const tr = { pts: [], m: null }, phi = gauss() * .08;
-    const m = { x, y, r, mode, t: 0, v: 0, go: true, mul: 1, mulT: 1, nm: 0, phi, phiT: phi, np: rnd(.5, 1.5), ang: -phi, tail: 0,
-      run: 0, wait: rnd(.6, 2), travel: 0, stay: false, b: null, wl: 0, wr: 0, dk: 0, ed: 0, tr };
+    const tr = { pts: [], m: null, r, lf: rnd(15, 22), cut: 0 }, phi = gauss() * .08;
+    const m = { x, y, r, mode, t: 0, v: 0, go: true, mul: 1, mulT: 1, nm: 0, j: 1, jv: 1, jt: 0, sh: 0, wob: 0,
+      phi, phiT: phi, np: rnd(.5, 1.5), ang: -phi, tail: 0, run: 0, wait: rnd(.6, 2), travel: 0, stay: false, b: null,
+      wl: 0, wr: 0, dk: 0, ed: 0, tr };
     tr.m = m; movers.push(m); trails.push(tr); return m;
   }
-  function gone(i) { movers[i].tr.m = null; movers.splice(i, 1); }
+  function gone(i) { const m = movers[i]; m.tr.m = null; m.tr.r = m.r; movers.splice(i, 1); }
   /* ein Tropfen trifft auf die Scheibe: bleibt sitzen oder rutscht nach kurzer Zeit los */
   function land(stay) {
     const r = stay ? bigR() : rnd(5.2, 6.8) * K, [x, y] = place(r, .03, stay ? .95 : .5);
     const m = newMover(x, y, r, 'land'); m.stay = stay; if (stay) m.b = blob();
+  }
+  /* ein Tropfen kommt von weiter oben (ausserhalb des Bildschirms) schon rutschend ins Bild */
+  function enter() {
+    const r = rnd(5.4, 7) * K; let x = rnd(W * .06, W * .94);
+    for (let i = 0; i < 6 && movers.some(o => Math.abs(o.x - x) < 50); i++) x = rnd(W * .06, W * .94);
+    const m = newMover(x, -r * 2, r, 'run'); m.v = rnd(25, 40) * K; m.tail = .3; m.run = .5;
   }
   /* ein ruhender grosser Tropfen wird zu schwer und beginnt zu rutschen */
   function release() {
@@ -231,10 +249,9 @@
     const big = stat.filter(s => s.big).length < BIG + 2;
     stat.push({ x: m.x, y: m.y, r: m.r, b: blob(), born: now, life: big ? 0 : rnd(25, 45), big }); statDirty = true;
   }
-  function trailBead(q, src, now) {   // aus der eintrocknenden Spur bleibt ab und zu eine Perle
+  function trailBead(q, r, src, now) {   // aus dem eintrocknenden Film bleibt ab und zu eine Perle
     if (stat.length > 140) return;
-    const side = Math.random() < .5 ? -q.l : q.r2;
-    const b = { x: q.x + side * rnd(.2, .8), y: q.y + rnd(-1.5, 1.5), r: rnd(1.5, 2.2) * K, born: now, life: rnd(6, 14), big: false, src };
+    const b = { x: q.x + rnd(-.5, .5) * r, y: q.y + rnd(-1.5, 1.5), r: rnd(1.5, 2.2) * K, born: now, life: rnd(6, 14), big: false, src };
     stat.push(b); drawStat(xS, b, now);
   }
 
@@ -250,7 +267,7 @@
         continue;
       }
       if (m.mode === 'pin') {           // hängt: unten etwas voller, dann rutscht er (weiter)
-        m.tail += (.12 - m.tail) * Math.min(1, dt * 2.5);
+        m.tail += (.1 - m.tail) * Math.min(1, dt * 2.5);
         m.wait -= dt;
         if (m.wait <= 0) {
           if (m.r < 4.3 * K) { settle(m, now); gone(i); continue; }
@@ -258,48 +275,53 @@
         }
         continue;
       }
-      // rutscht: Tempo nach Grösse, schwankt langsam
+      // rutscht: Tempo nach Grösse, schwankt langsam; dazu ein feines Stocken (die Scheibe ist nie ganz glatt)
       m.run += dt;
       m.nm -= dt; if (m.nm <= 0) { m.mulT = rnd(.7, 1.3); m.nm = rnd(.5, 1.6); }
       m.mul += (m.mulT - m.mul) * Math.min(1, dt * 1.5);
+      m.jt -= dt; if (m.jt <= 0) { m.jv = Math.random() < .2 ? rnd(.25, .55) : rnd(.8, 1.25); m.jt = rnd(.08, .3); }
+      m.j += (m.jv - m.j) * Math.min(1, dt * 10);
       if (m.go && m.run > 1.2 && Math.random() < dt * .22 * (6 * K / m.r) ** 2) m.go = false;   // bleibt hängen, kleine öfter
       const vt = m.go ? (24 + (m.r / K - 4) * 14) * m.mul * K : 0;
       m.v += (vt - m.v) * Math.min(1, dt * (vt > m.v ? 2.4 : 7));
       if (!m.go && m.v < 1.5) { m.mode = 'pin'; m.v = 0; m.t = 0; m.wait = rnd(.35, 1.5) * 6 * K / m.r; continue; }
-      // Richtung: fast gerade nach unten, sanfte Bögen
+      // Richtung: fast gerade nach unten, sanfte Bögen; ab und zu ein kleiner seitlicher Versatz
       m.np -= dt; if (m.np <= 0) { m.phiT = clamp(m.phiT * .45 + gauss() * .12, -.3, .3); m.np = rnd(.7, 2.2); }
       if (m.x < W * .05) m.phiT = Math.abs(m.phiT) + .05; else if (m.x > W * .95) m.phiT = -Math.abs(m.phiT) - .05;
       m.phi += (m.phiT - m.phi) * Math.min(1, dt * 1.4);
-      const dx = Math.sin(m.phi) * m.v * dt, dy = Math.cos(m.phi) * m.v * dt;
+      if (Math.random() < dt * .7) m.sh += rnd(-1.4, 1.4) * K;
+      const v = m.v * m.j, sh = m.sh * Math.min(1, dt * 9); m.sh -= sh;
+      const dx = Math.sin(m.phi) * v * dt + sh, dy = Math.cos(m.phi) * v * dt;
       m.x = clamp(m.x + dx, m.r + 2, W - m.r - 2); m.y += dy;
       m.ang += (-m.phi - m.ang) * Math.min(1, dt * 6);
-      m.tail += (clamp(.2 + m.v / 65, .2, 1.05) - m.tail) * Math.min(1, dt * 3);
+      m.tail += (clamp(.12 + v / 110, .12, .45) - m.tail) * Math.min(1, dt * 3);
       const d = Math.hypot(dx, dy);
       if (d > 0) {
         const p = m.tr.pts, lp = p[p.length - 1];
         if (!lp || Math.hypot(m.x - lp.x, m.y - lp.y) > 2.5) {
-          // Breite links und rechts schwankt unabhängig; manche Stellen trocknen schneller
-          m.wl = clamp(m.wl * .95 + rnd(-.1, .1), -.45, .45); m.wr = clamp(m.wr * .95 + rnd(-.1, .1), -.45, .45); m.dk = clamp(m.dk * .9 + rnd(-.1, .1), -.3, .3); m.ed = clamp(m.ed * .9 + rnd(-.15, .15), -.45, .35);
-          const hb = m.r * .45;
-          p.push({ x: m.x, y: m.y, w: hb, l: hb * (1 + m.wl), r2: hb * (1 + m.wr), k: 1 + m.dk, e: 1 + m.ed, t: now });
+          // Breite links und rechts schwankt unabhängig (unregelmässiger Rand); manche Stellen trocknen schneller
+          m.wl = clamp(m.wl * .92 + rnd(-.07, .07), -.24, .24); m.wr = clamp(m.wr * .92 + rnd(-.07, .07), -.24, .24);
+          m.dk = clamp(m.dk * .9 + rnd(-.08, .08), -.25, .25); m.ed = clamp(m.ed * .9 + rnd(-.15, .15), -.4, .3);
+          p.push({ x: m.x, y: m.y, wl: m.wl, wr: m.wr, k: 1 + m.dk, e: 1 + m.ed, t: now });
         }
-        m.r = Math.max(1, m.r - d * .0016);   // ein wenig Wasser bleibt in der Spur
+        m.r = Math.max(1, m.r - d * .0016);   // ein wenig Wasser bleibt im Film
         m.travel += d;
-        if (m.travel > m.r * 4) {             // eine kleine Perle bleibt in der Spur hängen
+        if (m.travel > m.r * 4) {             // eine kleine Perle bleibt im Film hängen
           m.travel = rnd(-m.r, 0);
           if (Math.random() < .2 && m.r > 4.8 * K && stat.length < 140) {
             const br = rnd(1.7, 2.5) * K, L = m.r * (1 + m.tail * 1.5) + 1;
-            const b = { x: m.x - L * Math.sin(m.phi) + rnd(-1, 1), y: m.y - L * Math.cos(m.phi), r: br, born: now, life: rnd(12, 28), big: false, src: m };
+            const b = { x: m.x - L * Math.sin(m.phi) + rnd(-1.5, 1.5), y: m.y - L * Math.cos(m.phi), r: br, born: now, life: rnd(12, 28), big: false, src: m };
             stat.push(b); drawStat(xS, b, now); m.r = Math.cbrt(Math.max(1, m.r ** 3 - br ** 3));
           }
         }
       }
-      // ruhende Tropfen auf dem Weg fliessen zusammen
+      // ruhende Tropfen auf dem Weg fliessen zusammen (der Tropfen wird zur Seite gezogen und wackelt kurz)
       for (let j = stat.length - 1; j >= 0; j--) {
         const s = stat[j]; if (s.src === m) continue;
         if (s.y > m.y - m.r * .5 && Math.hypot(s.x - m.x, s.y - m.y) < m.r * .95 + s.r * .85) {
           const v1 = m.r ** 3, v2 = s.r ** 3;
-          m.x += (s.x - m.x) * v2 / (v1 + v2); m.r = Math.min(RMAX(), Math.cbrt(v1 + v2));
+          m.sh += (s.x - m.x) * v2 / (v1 + v2); m.r = Math.min(RMAX(), Math.cbrt(v1 + v2));
+          if (v2 > v1 * .08) m.wob = now;
           stat.splice(j, 1); statDirty = true;
         }
       }
@@ -309,7 +331,7 @@
         if (o === m || o.mode === 'land' || o.y < m.y) continue;
         if (Math.hypot(o.x - m.x, o.y - m.y) < (m.r + o.r) * .8) {
           const v1 = o.r ** 3, v2 = m.r ** 3;
-          o.x += (m.x - o.x) * v2 / (v1 + v2); o.r = Math.min(RMAX(), Math.cbrt(v1 + v2));
+          o.sh += (m.x - o.x) * v2 / (v1 + v2); o.r = Math.min(RMAX(), Math.cbrt(v1 + v2)); o.wob = now;
           if (o.mode === 'pin') o.wait = 0;
           o.go = true; o.mulT = Math.max(o.mulT, 1.1); merged = true; break;
         }
@@ -318,20 +340,28 @@
       if (m.y - m.r * 4 > H) gone(i);
     }
     for (let k = trails.length - 1; k >= 0; k--) {
-      const tr = trails[k], p = tr.pts;
-      while (p.length && now - p[0].t > TRAIL * p[0].k) { const q = p.shift(); if (Math.random() < .025) trailBead(q, tr.m, now); }
+      const tr = trails[k], p = tr.pts, r = tr.m ? tr.m.r : tr.r;
+      if (tr.cut) { for (const q of p.splice(0, tr.cut)) if (Math.random() < .03) trailBead(q, r * .3, tr.m, now); tr.cut = 0; }
+      while (p.length && now - p[0].t > TRAIL * p[0].k) { const q = p.shift(); if (Math.random() < .025) trailBead(q, r * .5, tr.m, now); }
       if (!p.length && !tr.m) trails.splice(k, 1);
     }
   }
 
   const easeOut = u => 1 - (1 - u) ** 3;
+  const wobble = (m, now) => { const w = now - m.wob; return m.wob && w < 1 ? 1 + .06 * Math.sin(w * 24) * Math.exp(-w * 6) : 1; };
   function drawDyn() {
     const now = clock(); xD.clearRect(0, 0, W, H);
-    for (const tr of trails) drawTrail(xD, tr, now);
+    for (const tr of trails) {
+      const m = tr.m;
+      if (m && m.mode !== 'land' && !m.b) {   // der Film wird unter dem Tropfen ausgespart, damit nichts doppelt durchscheint
+        xD.save(); xD.beginPath(); xD.rect(0, 0, W, H); runnerOutline(xD, m, wobble(m, now)); xD.clip('evenodd');
+        drawTrail(xD, tr, now); xD.restore();
+      } else drawTrail(xD, tr, now);
+    }
     for (const m of movers) {
       let r = m.r, a = 1;
       if (m.mode === 'land') { const u = Math.min(1, m.t / .3); r = m.r * (.6 + .4 * easeOut(u)); a = Math.min(1, m.t / .15); }
-      if (m.b) drawBlob(xD, m.x, m.y, r, m.b, a); else drawRunner(xD, m.x, m.y, r, m.tail, m.ang, a);
+      if (m.b) drawBlob(xD, m.x, m.y, r, m.b, a); else drawRunner(xD, m.x, m.y, r, m.tail, m.ang, a, wobble(m, now));
     }
   }
 
@@ -352,7 +382,9 @@
   function tick() {
     if (on && document.visibilityState === 'visible') {
       const run = movers.filter(m => !m.stay).length, big = stat.filter(s => s.big).length;
-      if (run < MAXRUN && Math.random() < .55) { if (!(big > BIG * .6 && release())) land(false); }
+      if (run < MAXRUN && Math.random() < .55) {
+        if (Math.random() < .4) enter(); else if (!(big > BIG * .6 && release())) land(false);
+      }
       if (big < BIG && Math.random() < .7) land(true);
       const nb = stat.filter(s => !s.life && !s.big).length;
       for (let i = 0; i < 3 && nb + i < BEADS; i++) { addBead(); statDirty = true; }
@@ -365,7 +397,7 @@
   function start() {
     if (on) return; on = true; cS.style.display = cD.style.display = '';
     if (!stat.length) { for (let i = 0; i < BIG; i++) addStatic(bigR()); for (let i = 0; i < BEADS; i++) addBead(); }
-    drawStatic(); land(false);
+    drawStatic(); enter();
     setTimeout(() => { if (on && release()) kick(); }, 1800);
     kick(); clearTimeout(timer); timer = setTimeout(tick, rnd(2500, 4000));
   }
@@ -394,20 +426,9 @@
     freeze: v => { frozen = !!v; last = 0; if (!frozen) kick(); },
     peek: () => movers.map(m => [Math.round(m.x), Math.round(m.y), Math.round(m.r * 10) / 10, m.mode, m.tr.pts.length, Math.round(m.v)]),
     set: v => { localStorage.setItem(KEY, v ? '1' : '0'); v ? start() : stop(); },
-    // nur zum Prüfen des Aussehens: Animation anhalten, feste Tropfen [[x,y,r,tail,ang],…] (tail 0 = ruhend) und Spuren [[[x,y],…],…] (Breite hb) zeichnen
-    still: (list, lines, hb) => {
-      stop(); cS.style.display = ''; const now = clock(); hb = hb || 3;
-      for (const pts of lines || []) {
-        const q = []; let wl = 0, wr = 0, dk = 0;
-        for (let i = 1; i < pts.length; i++) {
-          const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], n = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / 2.5));
-          for (let k = 0; k < n; k++) {
-            wl = clamp(wl * .95 + rnd(-.1, .1), -.45, .45); wr = clamp(wr * .95 + rnd(-.1, .1), -.45, .45); dk = clamp(dk * .9 + rnd(-.1, .1), -.3, .3);
-            q.push({ x: x0 + (x1 - x0) * k / n, y: y0 + (y1 - y0) * k / n, w: hb, l: hb * (1 + wl), r2: hb * (1 + wr), k: 1 + dk, t: now });
-          }
-        }
-        drawTrail(xS, { pts: q, m: null }, now);
-      }
+    // nur zum Prüfen des Aussehens: Animation anhalten, feste Tropfen [[x,y,r,tail,ang],…] (tail 0 = ruhend) zeichnen
+    still: list => {
+      stop(); cS.style.display = '';
       for (const [x, y, r, tail, ang] of list) r < 2.4 ? bead(xS, x, y, r, 1) : tail ? drawRunner(xS, x, y, r, tail, ang || 0, 1) : drawBlob(xS, x, y, r, blob(), 1);
     }
   };
