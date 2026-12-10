@@ -774,6 +774,7 @@ case'day':{const d=parseD(L.ui.day)||new Date();d.setDate(d.getDate()+(+v));L.ui
 case'today':L.ui.day=iso(new Date());render();break;
 case'allDays':L.ui.day='';render();scrollToToday();break;
 case'olderUp':scrollTo({top:0,behavior:'smooth'});break;
+case'fx':if(window.rapportFx){const nv=!rapportFx.on();rapportFx.set(nv);b.setAttribute('aria-pressed',nv);const x=b.querySelector('b');if(x)x.textContent=nv?'ein':'aus'}break;
 case'sync':toast('Gleicht mit OneDrive ab…');L.kunden=null;syncAll();break;
 case'login':login();break;
 case'logout':ask('Abmelden?','Die Daten auf diesem iPad bleiben erhalten.','Abmelden',logout);break;
@@ -858,6 +859,7 @@ modal(`<h2>Microsoft / OneDrive</h2>${acc}
 <label style="margin-top:12px">Ordner mit allen Kundenordnern<input id="fi-kpfad" value="${esc(L.cfg.kundenPfad)}"></label>
 <p class="note">Aufträge liegen in „${esc(ordersDir())}“.</p>
 <h2>Firma für den Rapport-Kopf</h2><div class="form">${f('adresse','Adresse','Strasse, PLZ Ort')}${f('tel','Telefon','')}${f('email','E-Mail','')}${f('web','Webseite','')}${f('name','Firmenname (Fusszeile)','A. Corso Glas-Duschen')}${f('techniker','Techniker (Name im Rapport)','')}</div>
+<h2>Darstellung</h2><div class="opts"><button class="opt" data-act="fx" aria-pressed="${!!(window.rapportFx&&rapportFx.on())}">Wassertropfen-Animation <b>${window.rapportFx&&rapportFx.on()?'ein':'aus'}</b></button></div>
 <div class="row" style="margin-top:16px"><span class="note" style="margin:0">App-Version ${APPV}</span><span class="grow"></span><button class="btn ghost" data-act="close">Abbrechen</button><button class="btn" data-act="saveSettings">Speichern</button></div>`,'wide')}
 
 /* ---------- Abschliessen und PDF ---------- */
@@ -957,7 +959,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=27;
+const APPV=28;
 /* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung) */
 try{const pv=+localStorage.getItem('rapport-ac-appv')||0;if(pv<APPV&&(pv||(navigator.serviceWorker&&navigator.serviceWorker.controller)))setTimeout(()=>toast('App aktualisiert – Version '+APPV),700);localStorage.setItem('rapport-ac-appv',String(APPV))}catch(e){}
 if('serviceWorker' in navigator&&location.protocol==='https:'){
