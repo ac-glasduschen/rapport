@@ -131,14 +131,15 @@ if(t==='Fachmarkt'){const ab=abhOf(o),d=abhDat(o),weg=ab?ab.status==='abgeschlos
 const matTxt=o=>[matOrt(o),kartTxt(o)].filter(Boolean).join(' · ');
 /* Sammel-Abholung (Version 35/36): Ladeliste o.ladung [{txt, nr, kartons, pakete, st, eigen}] – pro Kunde/Objekt eine Zeile mit eigener Anzahl
    (kleine − / + Zähler im Feld Auftrag – Beschreibung). Das Total steht in o.kartons / o.pakete; Zeilen "nicht vor Ort" zählen nicht mit.
-   st: '' offen · 'ok' eingeladen · 'fehlt' nicht vor Ort. Jede Zeile lässt sich entfernen (der Auftrag selbst bleibt).
+   st: '' offen · 'ok' eingeladen · 'fehlt' nicht vor Ort · 'gelassen' vor Ort gelassen (kein Platz, später abholen; ab Version 45). Jede Zeile lässt sich entfernen (der Auftrag selbst bleibt).
    Eine geänderte Zahl geht auch in den offenen Auftrag mit derselben Nummer (Montage/Service); ist das Material dort "im Fachmarkt",
    setzt "eingeladen" das Abholdatum und "nicht vor Ort" nimmt es wieder weg (noch abzuholen). eigen = von Hand hinzugefügte Zeile. */
 const hasLad=o=>o.art==='Abholung'&&Array.isArray(o.ladung)&&o.ladung.length>0;
-const LST={ok:'eingeladen',fehlt:'nicht vor Ort'};
+const LST={ok:'eingeladen',fehlt:'nicht vor Ort',gelassen:'vor Ort gelassen'};
+const ladAus=x=>x.st==='fehlt'||x.st==='gelassen';   // zählt nicht ins Total (nicht im Fahrzeug)
 const ladTxt=x=>Object.keys(CNT).filter(k=>+x[k]>0).map(k=>cntWort(k,+x[k])).join(' · ');
 const ladList=o=>o.ladung.filter(x=>x.txt||ladTxt(x)).map(x=>(x.txt||'Weitere Position')+(ladTxt(x)?': '+ladTxt(x):'')+(LST[x.st]?' – '+LST[x.st]:''));
-function ladTotal(o){for(const k of Object.keys(CNT)){const s=o.ladung.reduce((a,x)=>a+(x.st==='fehlt'?0:parseInt(x[k],10)||0),0);o[k]=s?String(s):''}}
+function ladTotal(o){for(const k of Object.keys(CNT)){const s=o.ladung.reduce((a,x)=>a+(ladAus(x)?0:parseInt(x[k],10)||0),0);o[k]=s?String(s):''}}
 function ladSync(o,x){if(!x||!x.nr)return;for(const y of Object.values(L.orders))if(y.nr===x.nr&&y.art!=='Abholung'&&y.status!=='abgeschlossen'){let ch=false;
 if(x.st!=='fehlt')for(const k of Object.keys(CNT)){const n=String(x[k]||'').trim();if(n&&String(y[k]||'').trim()!==n){y[k]=n;ch=true}}
 if(y.materialTyp==='Fachmarkt'&&x.st){const d=x.st==='ok'?(o.datum||iso(new Date())):'';if((y.abholDatum||'')!==d){y.abholDatum=d;ch=true}}
@@ -147,8 +148,8 @@ const ladStep=(i,x,k)=>`<div class="kart sm"><button class="btn ghost" data-act=
 const ladStBtn=(i,x,s,t)=>`<button class="btn ghost lst ${s}${x.st===s?' on':''}" data-act="ladSt" data-v="${i}" data-s="${s}" aria-pressed="${x.st===s}">${t}</button>`;
 function ladHtml(o,closed){return`<div class="lad">${o.ladung.map((x,i)=>`<div class="ladr${x.st?' '+x.st:''}"><div class="ladt">${x.eigen&&!closed?`<input data-f="ladung.${i}.txt" value="${esc(x.txt)}" placeholder="Kunde / Objekt und was eingeladen wird" autocomplete="off">`:esc(x.txt)||'<span class="mut">–</span>'}</div>
 <div class="ladc">${closed?`<b>${esc(ladTxt(x))||'–'}</b>${LST[x.st]?` <span class="lsttxt ${x.st}">${LST[x.st]}</span>`:''}`
-:Object.keys(CNT).map(k=>ladStep(i,x,k)).join('')+`<div class="lsts">${ladStBtn(i,x,'ok','✓ Eingeladen')}${ladStBtn(i,x,'fehlt','Nicht vor Ort')}</div><button class="btn plain ladx" data-act="ladDel" data-v="${i}" aria-label="Zeile entfernen" title="Zeile entfernen">${IC.x}</button>`}</div></div>`).join('')}
-<div class="ladr tot"><div class="ladt"><b>Total</b>${o.ladung.some(x=>x.st==='fehlt')?' <span class="mut">(ohne «nicht vor Ort»)</span>':''}</div><div class="ladc" id="ladTot"><b>${esc(kartTxt(o))||'–'}</b></div></div>
+:Object.keys(CNT).map(k=>ladStep(i,x,k)).join('')+`<div class="lsts">${ladStBtn(i,x,'ok','✓ Eingeladen')}${ladStBtn(i,x,'gelassen','Vor Ort gelassen')}${ladStBtn(i,x,'fehlt','Nicht vor Ort')}</div><button class="btn plain ladx" data-act="ladDel" data-v="${i}" aria-label="Zeile entfernen" title="Zeile entfernen">${IC.x}</button>`}</div></div>`).join('')}
+<div class="ladr tot"><div class="ladt"><b>Total</b>${(()=>{const n=['gelassen','fehlt'].filter(s=>o.ladung.some(x=>x.st===s)).map(s=>'«'+LST[s]+'»');return n.length?' <span class="mut">(ohne '+n.join(' und ')+')</span>':''})()}</div><div class="ladc" id="ladTot"><b>${esc(kartTxt(o))||'–'}</b></div></div>
 ${closed?'':'<button class="btn ghost" data-act="ladAdd">+ Weitere Zeile</button>'}</div>`}
 function ladShow(o){const t=kartTxt(o)||'–',a=document.getElementById('ladTot'),s=document.querySelector('.ladsum');if(a)a.innerHTML=`<b>${esc(t)}</b>`;if(s)s.textContent=t}
 /* Arbeitszeit: nur Ankunft (Start) bis Fertig (Stopp). aufwand.weitere bleibt nur für alte Daten im Datenmodell. */
@@ -1092,7 +1093,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=44;
+const APPV=45;
 /* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung);
    nach dem Knopf «Aktualisieren» melden, dass neu geladen wurde */
 try{const pv=+localStorage.getItem('rapport-ac-appv')||0,rf=sessionStorage.getItem('rapport-ac-refresh');sessionStorage.removeItem('rapport-ac-refresh');
