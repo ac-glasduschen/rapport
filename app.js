@@ -760,7 +760,23 @@ const closed=o.status==='abgeschlossen'&&tab!=='rapport'&&tab!=='verlauf';
 const body={einsatz:tabEinsatz,verlauf:tabVerlauf,aufwand:tabAufwand,arbeiten:tabArbeiten,fotos:tabFotos,rapport:tabRapport}[tab](o);
 $('#main').innerHTML=(closed?`<div class="warn">Dieser Rapport ist abgeschlossen. Für Änderungen im Reiter „Rapport“ auf „Wieder öffnen“ tippen.</div>`:'')+`<fieldset ${closed?'disabled':''}>${body}</fieldset>`;
 fillImgs();if(tab==='rapport'){autoFolder(o);if(o.status!=='abgeschlossen')setupSig(o)}}
-function render(){renderHeader();view==='list'?renderList():renderOrder();L.ui.view=view;L.ui.cur=curId;L.ui.tab=tab;persist()}
+/* ---------- KI-Helfer (Version 39): Knopf unten rechts öffnet Claude (App oder claude.ai), auf Wunsch mit den Angaben des offenen Auftrags ---------- */
+const KI_URL='https://claude.ai/new',KI_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 2.5l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="currentColor"/><path d="M18.5 14l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9z" fill="currentColor"/></svg>';
+function kiTxt(o){const k=o.kunde||{},z=[o.zeitVon,o.zeitBis].filter(Boolean).join('–'),ort=[k.plz,k.ort].filter(Boolean).join(' ');
+const l=[`Auftrag ${o.nr||''} – ${o.art||''}`.replace(/\s+–\s*$/,''),o.datum?`Termin: ${dShort(o.datum)}${z?', '+z+' Uhr':''}`:'',
+full(o)?`Kunde: ${full(o)}${ort?', '+ort:''}`:'',o.hersteller?'Hersteller: '+o.hersteller:'',o.modell?'Modell: '+o.modell:'',
+!hasLad(o)&&kartTxt(o)?'Material: '+kartTxt(o):'',o.beschreibung?'Beschreibung: '+o.beschreibung:'',
+hasLad(o)?'Ladeliste:\n'+ladList(o).map(t=>'• '+t).join('\n')+'\nTotal: '+(kartTxt(o)||'–'):'',o.anweisungen?'Anweisungen: '+o.anweisungen:''].filter(Boolean);
+return'Ich bin Monteur bei A. Corso Glas-Duschen und habe eine Frage zu diesem Auftrag:\n\n'+l.join('\n')+'\n\nMeine Frage: '}
+function copyOld(t){const x=document.createElement('textarea');x.value=t;x.setAttribute('readonly','');x.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.appendChild(x);x.select();try{document.execCommand('copy')}catch(e){}x.remove()}
+function copyTxt(t){try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).catch(()=>copyOld(t));return}}catch(e){}copyOld(t)}
+function kiSheet(o){modal(`<h2>KI-Helfer</h2><p>Fragen stellen – sprechen oder schreiben – mit Claude.</p>
+<a class="btn big" href="${KI_URL}" target="_blank" rel="noopener" data-act="kiGo">${KI_SVG} Mit Claude sprechen</a>
+${o?`<a class="btn ghost big" href="${KI_URL}" target="_blank" rel="noopener" data-act="kiCtx">Mit diesem Auftrag fragen</a>
+<p class="note">Nimmt die Angaben von «${esc(o.nr||nameVn(o))}» mit (ohne Telefon und E-Mail). In Claude ins Textfeld tippen, «Einsetzen» wählen und die Frage dazu sagen oder schreiben.</p>`:''}
+<p class="note">Zum Sprechen in Claude auf das Sprach-Symbol beim Textfeld tippen. ${online()?'Claude braucht Internet.':'<b>Im Moment ist kein Empfang da</b> – Claude braucht Internet.'}</p>
+<div class="row"><span class="grow"></span><button class="btn plain" data-act="close">Schliessen</button></div>`,'kisheet')}
+function render(){document.body.classList.toggle('vlist',view==='list');renderHeader();view==='list'?renderList():renderOrder();L.ui.view=view;L.ui.cur=curId;L.ui.tab=tab;persist()}
 
 /* ---------- Ordnerwahl ---------- */
 let pickDone=null,pickOpen={};
@@ -881,6 +897,9 @@ case'saveSettings':{for(const k of['name','adresse','tel','email','web','technik
 const kp=$('#fi-kpfad').value.trim().replace(/^\/+|\/+$/g,'');if(kp&&kp!==L.cfg.kundenPfad){L.cfg.kundenPfad=kp;L.kunden=null}
 persist();close();toast('Gespeichert');syncAll();break}
 case'close':close();break;
+case'ki':kiSheet(view==='order'?o:null);break;
+case'kiGo':setTimeout(close,300);break;   // Link öffnet Claude, Fenster danach zu
+case'kiCtx':if(o)copyTxt(kiTxt(o));setTimeout(close,300);toast('Auftrag kopiert – in Claude einsetzen');break;
 case'apdf':if(o)openAuftragPdf(o,+v);break;
 case'ok':{const fn=okFn;okFn=null;close();fn&&fn();break}
 }});
@@ -1066,7 +1085,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=38;
+const APPV=39;
 /* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung) */
 try{const pv=+localStorage.getItem('rapport-ac-appv')||0;if(pv<APPV&&(pv||(navigator.serviceWorker&&navigator.serviceWorker.controller)))setTimeout(()=>toast('App aktualisiert – Version '+APPV),700);localStorage.setItem('rapport-ac-appv',String(APPV))}catch(e){}
 if('serviceWorker' in navigator&&location.protocol==='https:'){
@@ -1078,5 +1097,5 @@ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadSW||newV
 navigator.serviceWorker.register('sw.js').then(reg=>{
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reg.update().catch(()=>{});tryReload()});
 setInterval(()=>{reg.update().catch(()=>{});tryReload()},5*60e3)}).catch(()=>{})}
-window.rapportDebug={L:()=>L,makePdf:id=>makePdf(L.orders[id]),send:()=>sendSt,mailto:url=>sendSt&&mailtoUrl(sendSt,url),sig:()=>mailSig(),inject:o=>{const n=norm(o,o.id);L.orders[n.id]=n;persist();render()},folderName:id=>folderName(L.orders[id]),match:(id,list)=>matchKunden(L.orders[id],list),put:(p,b,t)=>putFile(p,b,t),del:p=>gfetch(pathUrl(p),{method:'DELETE'}).then(r=>r.status),g:(u,opt)=>gfetch(u,opt),path:pathUrl,list:p=>listChildren(p),odScan:id=>odScan(L.orders[id]),odShow:(id,items)=>{odSt={oid:id,busy:false,sel:new Set(),typ:'vorher',items,root:odRoot(L.orders[id])};odDraw()}};
+window.rapportDebug={L:()=>L,ki:id=>kiTxt(L.orders[id]),makePdf:id=>makePdf(L.orders[id]),send:()=>sendSt,mailto:url=>sendSt&&mailtoUrl(sendSt,url),sig:()=>mailSig(),inject:o=>{const n=norm(o,o.id);L.orders[n.id]=n;persist();render()},folderName:id=>folderName(L.orders[id]),match:(id,list)=>matchKunden(L.orders[id],list),put:(p,b,t)=>putFile(p,b,t),del:p=>gfetch(pathUrl(p),{method:'DELETE'}).then(r=>r.status),g:(u,opt)=>gfetch(u,opt),path:pathUrl,list:p=>listChildren(p),odScan:id=>odScan(L.orders[id]),odShow:(id,items)=>{odSt={oid:id,busy:false,sel:new Set(),typ:'vorher',items,root:odRoot(L.orders[id])};odDraw()}};
 }
