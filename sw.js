@@ -46,8 +46,9 @@
    Version 41: KI-Knopf mit dem Claude-Zeichen (orange Strahlen) zum Anschauen.
    Version 42: Tages-Regler grösser, Suche schmaler; KI-Knopf wieder blau mit Sternchen, ganz rechts in der Kopfzeile.
    Version 43: Logo im Hintergrund in der Bildschirmmitte statt unten rechts.
-   Version 44: Knopf «Aktualisieren» unten rechts (immer sichtbar) holt neue App-Version, lädt die App neu und gleicht ab. */
-const VERSION = 'rapport-ac-44';
+   Version 44: Knopf «Aktualisieren» unten rechts (immer sichtbar) holt neue App-Version, lädt die App neu und gleicht ab.
+   Version 45: Ladeliste – dritte Wahl «Vor Ort gelassen» (kein Platz, später abholen), zählt nicht ins Total. */
+const VERSION = 'rapport-ac-45';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg', './apple-maps.svg',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js', './drops.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
