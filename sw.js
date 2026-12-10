@@ -30,8 +30,9 @@
    Version 25: Update-Meldung auch beim ersten Update.
    Version 26: Tagesüberschrift grösser, Wochentag ausgeschrieben (Donnerstag, 10. Dezember 2026).
    Version 27: erledigte Einsätze links/rechts grün; Handy hochkant schlankere Karten; Querformat (Handy) kompakt.
-   Version 28: Wassertropfen-Animation (drops.js), Schalter in den Einstellungen. */
-const VERSION = 'rapport-ac-28';
+   Version 28: Wassertropfen-Animation (drops.js), Schalter in den Einstellungen.
+   Version 29: Rapport an Endkunde senden (E-Mail mit PDF, E-Mail mit Link, Teilen), Signatur in den Einstellungen. */
+const VERSION = 'rapport-ac-29';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg', './apple-maps.svg',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js', './drops.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];

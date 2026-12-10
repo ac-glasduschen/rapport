@@ -41,6 +41,8 @@ pen:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
 play:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>',
 stop:'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
 mail:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
+link:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></svg>',
+share:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m-4 4 4-4 4 4"/><path d="M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2"/></svg>',
 od:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 19V5.5h6l2 2.5h10V19z"/><path d="m7 16 3-3 2.5 2.5L15 13l3 3"/></svg>'};
 const SHAPE={
 'Runddusche':'<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 5h22v4M5 5v22h4"/><path d="M27 9A18 18 0 0 1 9 27"/></svg>',
@@ -667,8 +669,8 @@ const st=!a?'<p class="mut">Noch nicht abgelegt.</p>':wait.length?`<div class="u
 :`<div class="upl"><div class="ok"><i></i>${a.n} ${a.n===1?'Datei':'Dateien'} in OneDrive abgelegt${a.fertig?', '+dShort(iso(new Date(a.fertig))):''}</div></div>`;
 return`<div class="donebox"><h2>✓ Rapport abgeschlossen</h2><p style="margin:0 0 8px">${zt?`Am ${dShort(iso(zt))} um ${pad(zt.getHours())}:${pad(zt.getMinutes())}`:''}${isAb?'':(zt?', ':'')+(ab.mitUnterschrift?'mit Unterschrift':'ohne Unterschrift')}.</p>
 ${folderBox(o)}<div class="mut">Dateiname</div><p style="margin:2px 0 10px;font-weight:600">${esc(pdfName(o))}</p>${st}
-<div class="row" style="margin-top:10px"><button class="btn big" data-act="reablage">${IC.cloud} ${a?'Erneut in OneDrive ablegen':'In OneDrive ablegen'}</button><button class="btn big ghost" data-act="sharePdf">${IC.doc} PDF teilen / ansehen</button></div>
-${mailTo(o)&&!isAb?`<div class="row" style="margin-top:10px"><button class="btn big plain" data-act="sendPdf">${IC.mail} PDF an Kunde senden</button></div><p class="note">An ${esc(mailTo(o))}. Die Adresse wird kopiert: im Teilen-Menü „Mail“ wählen und ins Feld „An“ einfügen.</p>`:''}</div>
+${isAb?'':`<div class="sendbox"><button class="btn big" data-act="sendOpen">${IC.mail} Rapport an Endkunde senden</button>${versandHtml(o)}</div>`}
+<div class="row" style="margin-top:10px"><button class="btn big ${isAb?'':'plain'}" data-act="reablage">${IC.cloud} ${a?'Erneut in OneDrive ablegen':'In OneDrive ablegen'}</button><button class="btn big ghost" data-act="sharePdf">${IC.doc} PDF ansehen / teilen</button></div></div>
 ${o.unterschrift&&o.unterschrift.png?`<h2>Unterschrift</h2><img class="sigimg" src="${esc(o.unterschrift.png)}" alt="Unterschrift"><p class="mut">${esc(o.unterschrift.name)}</p>`:''}
 <h2>Zusammenfassung</h2>${sum}
 <div class="row" style="margin-top:22px"><button class="btn ghost" data-act="reopen">Rapport wieder öffnen</button></div>`}
@@ -678,8 +680,8 @@ ${miss.length?`<div class="warn"><b>Noch nicht ausgefüllt:</b><ul>${miss.map(x=
 ${o.folge.includes(FEHLER)?`<div class="nochtun"><h3>Fehlermeldung Hersteller – was muss noch getan werden?</h3><textarea id="nochTun" data-f="nochTun" placeholder="z. B. Glas beschädigt geliefert, Ersatzglas beim Hersteller bestellt, Montage Seitenwand folgt" style="min-height:110px">${esc(o.nochTun)}</textarea></div>`:''}
 <p class="note">Für die Nachbearbeitung im Büro; steht auch im Rapport. Offene Punkte erscheinen in der Einsatzliste.</p>
 ${sigBox(o)}
-<h2>Abschliessen</h2>${folderBox(o)}<div class="row"><button class="btn big red" data-act="finish">${IC.pen} Abschliessen</button></div>
-<p class="note">${isAb?'Danach wird das PDF erstellt und zusammen mit den Fotos im Kundenordner abgelegt.':'Geht mit oder ohne Unterschrift. Danach wird das PDF erstellt und zusammen mit den Fotos im Kundenordner abgelegt.'}</p>`}
+<h2>Abschliessen</h2>${folderBox(o)}<div class="row"><button class="btn big red" data-act="finish">${IC.pen} Abschliessen</button>${isAb?'':`<button class="btn big" data-act="finishSend">${IC.mail} Abschliessen und an Kunde senden</button>`}</div>
+<p class="note">${isAb?'Danach wird das PDF erstellt und zusammen mit den Fotos im Kundenordner abgelegt.':'Geht mit oder ohne Unterschrift. Danach wird das PDF erstellt und zusammen mit den Fotos im Kundenordner abgelegt. Mit «Abschliessen und an Kunde senden» geht danach gleich das Fenster zum Versenden auf (E-Mail, Nachrichten, AirDrop).'}</p>`}
 /* ---------- Unterschrift direkt im Reiter Rapport (freiwillig) ---------- */
 /* Entwurf Unterschrift / Anmerkung je Einsatz: sofort auf dem Gerät gespeichert, damit nichts verloren geht,
    wenn die App aus Versehen geschlossen wird, abstürzt oder kein Empfang da ist */
@@ -713,11 +715,12 @@ c.onpointerdown=e=>{e.preventDefault();if(s.ok){toast('Zum Ändern zuerst „Unt
 c.onpointermove=e=>{if(!down)return;e.preventDefault();const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];for(const ev of(evs.length?evs:[e])){const p=pt(ev);
 g.lineWidth=e.pointerType==='pen'&&e.pressure?1.4+e.pressure*2.6:2.6;g.beginPath();g.moveTo(last.x,last.y);g.lineTo(p.x,p.y);g.stroke();last=p}};
 c.onpointerup=c.onpointercancel=()=>{if(down){down=false;keep()}}}
-function closeOrder(o){const s=sd(o),bemerkung=String(s.bemerkung||'').trim();
+function closeOrder(o,send){const s=sd(o),bemerkung=String(s.bemerkung||'').trim();
 if(o.art==='Abholung'){delete sigDraft[o.id];sigSave();return finish({png:null,name:'',email:'',bemerkung,zeit:new Date().toISOString()})}
 const name=String(s.name??full(o)).trim(),email=String(s.email??o.kunde.email).trim();
 if(email&&!o.kunde.email)o.kunde.email=email;delete sigDraft[o.id];sigSave();
-finish({png:s.png||null,name,email,bemerkung,zeit:new Date().toISOString()})}
+const id=o.id;
+return finish({png:s.png||null,name,email,bemerkung,zeit:new Date().toISOString()}).then(b=>{if(send&&b&&curId===id&&cur())openSend(cur(),b)})}
 let rzT;addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>{const o=cur();if(o&&view==='order'&&$('#sig'))setupSig(o)},200)});
 let folderLookup=null;
 async function autoFolder(o){if(o.ordner||auth!=='ok'||!online()||folderLookup===o.id)return;folderLookup=o.id;
@@ -804,7 +807,11 @@ case'tStop':{const a2=o.aufwand,w=a2.weitere;if(w.length)w[w.length-1].bis=nowHM
 case'folge':{const i=o.folge.indexOf(v);if(i<0)o.folge.push(v);else o.folge.splice(i,1);save(o);render();
 if(v===FEHLER&&i<0){const t=$('#nochTun');if(t){t.scrollIntoView({block:'center',behavior:'smooth'});t.focus({preventScroll:true})}}break}
 case'aktenReload':delete akten[o.id];render();break;
-case'sendPdf':{const m=mailTo(o);try{navigator.clipboard&&navigator.clipboard.writeText(m).catch(()=>{})}catch(_){}toast('E-Mail-Adresse kopiert: '+m);sharePdf(o);break}
+case'sendPdf':case'sendOpen':if(o)openSend(o);break;
+case'finishSend':{const m=missing(o),go=()=>closeOrder(o,true);if(m.length)ask('Trotzdem abschliessen?','Noch nicht ausgefüllt: '+m.join(', ')+'.','Abschliessen',go);else go();break}
+case'sendMail':case'sendShare':if(o)sendVia(o,a==='sendMail');break;
+case'linkMake':if(o)linkMake(o);break;
+case'sendLink':{const st=sendSt;if(o&&st&&st.url){logSend(o,'E-Mail mit Link',st.to);setTimeout(()=>{if(sendSt===st)close();render()},500)}break}
 case'fotoTyp':L.ui.fotoTyp=v;render();break;
 case'fotoSet':o.fotos[+b.dataset.i].typ=v;save(o);render();break;
 case'vid':if(v)L.ui.fotoTyp=v;$('#vidIn').click();break;
@@ -836,7 +843,8 @@ case'pickSub':{const p=v;try{const ch=await listChildren(p);pickOpen[p]=(ch||[])
 case'pickSet':{o.ordner=v;o.ordnerNeu=false;delete akten[o.id];save(o);const d=pickDone;pickDone=null;close();render();d&&d();break}
 case'pickCancel':{const d=pickDone;pickDone=null;close();d&&d();break}
 case'settings':settings();break;
-case'saveSettings':{for(const k of['name','adresse','tel','email','web','techniker'])L.firma[k]=$('#fi-'+k).value.trim();L.firmaDirty=true;
+case'saveSettings':{for(const k of['name','adresse','tel','email','web','techniker'])L.firma[k]=$('#fi-'+k).value.trim();
+{const sg=$('#fi-signatur');if(sg){const v=sg.value.replace(/[ \t]+$/gm,'').trim();L.firma.signatur=v===sigDefault()?'':v}}L.firmaDirty=true;
 const kp=$('#fi-kpfad').value.trim().replace(/^\/+|\/+$/g,'');if(kp&&kp!==L.cfg.kundenPfad){L.cfg.kundenPfad=kp;L.kunden=null}
 persist();close();toast('Gespeichert');syncAll();break}
 case'close':close();break;
@@ -848,7 +856,7 @@ for(const id of['camIn','vidIn','galIn'])$('#'+id).addEventListener('change',e=>
 /* ---------- Dialoge ---------- */
 let okFn=null;
 function modal(html,cls){$('#dlg').className='dlg '+(cls||'');$('#dlg').innerHTML=html;$('#ov').classList.add('on')}
-function close(){$('#ov').classList.remove('on');$('#dlg').innerHTML='';pickDraw=null}
+function close(){$('#ov').classList.remove('on');$('#dlg').innerHTML='';pickDraw=null;sendSt=null}
 function ask(t,txt,ok,fn){okFn=fn;modal(`<h2>${esc(t)}</h2><p>${txt}</p><div class="row"><span class="grow"></span><button class="btn ghost" data-act="close">Abbrechen</button><button class="btn" data-act="ok">${esc(ok)}</button></div>`)}
 let tt;function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('on'),2800)}
 function settings(){const F=L.firma;const f=(k,l,ph)=>`<label>${l}<input id="fi-${k}" value="${esc(F[k])}" placeholder="${ph}"></label>`;
@@ -859,13 +867,14 @@ modal(`<h2>Microsoft / OneDrive</h2>${acc}
 <label style="margin-top:12px">Ordner mit allen Kundenordnern<input id="fi-kpfad" value="${esc(L.cfg.kundenPfad)}"></label>
 <p class="note">Aufträge liegen in „${esc(ordersDir())}“.</p>
 <h2>Firma für den Rapport-Kopf</h2><div class="form">${f('adresse','Adresse','Strasse, PLZ Ort')}${f('tel','Telefon','')}${f('email','E-Mail','')}${f('web','Webseite','')}${f('name','Firmenname (Fusszeile)','A. Corso Glas-Duschen')}${f('techniker','Techniker (Name im Rapport)','')}</div>
+<h2>E-Mail an Kunden</h2><label>Signatur unter jeder E-Mail (wie in Outlook)<textarea id="fi-signatur" style="min-height:150px">${esc(mailSig())}</textarea></label>
 <h2>Darstellung</h2><div class="opts"><button class="opt" data-act="fx" aria-pressed="${!!(window.rapportFx&&rapportFx.on())}">Wassertropfen-Animation <b>${window.rapportFx&&rapportFx.on()?'ein':'aus'}</b></button></div>
 <div class="row" style="margin-top:16px"><span class="note" style="margin:0">App-Version ${APPV}</span><span class="grow"></span><button class="btn ghost" data-act="close">Abbrechen</button><button class="btn" data-act="saveSettings">Speichern</button></div>`,'wide')}
 
 /* ---------- Abschliessen und PDF ---------- */
 async function finish(sig){const o=cur();o.unterschrift=sig;o.status='abgeschlossen';o.abgeschlossen={zeit:new Date().toISOString(),mitUnterschrift:!!(sig&&sig.png)};
 {const a=o.aufwand,w=a.weitere;if(w.length){const l=w[w.length-1];if(l.von&&!l.bis)l.bis=nowHM()}else if(!a.ende)a.ende=nowHM()}
-save(o,true);tab='rapport';render();scrollTo(0,0);const blob=await pdfBlob(o);if(blob)await ablegen(o,blob)}
+save(o,true);tab='rapport';render();scrollTo(0,0);const blob=await pdfBlob(o);if(blob)await ablegen(o,blob);return blob}
 async function pdfBlob(o){if(!window.jspdf){toast('PDF-Modul fehlt – App einmal mit Internet öffnen');return null}
 try{toast('PDF wird erstellt…');return(await makePdf(o)).output('blob')}catch(e){console.error(e);toast('PDF-Fehler: '+(e&&e.message||e));return null}}
 let shareFile=null;
@@ -876,6 +885,71 @@ catch(e){if(e&&e.name==='AbortError')return;
 /* Safari erlaubt Teilen nur direkt nach einem Tippen – das PDF ist jetzt fertig, also noch einmal tippen lassen */
 if(first&&e&&e.name==='NotAllowedError'){modal(`<h2>PDF ist bereit</h2><p>${esc(file.name)}</p><div class="row"><span class="grow"></span><button class="btn ghost" data-act="close">Schliessen</button><button class="btn" data-act="shareNow">${IC.doc} Teilen / ansehen</button></div>`);return}}
 const u=URL.createObjectURL(file);const w=window.open(u,'_blank');if(!w)location.href=u}
+
+/* ---------- Rapport an Endkunde senden ----------
+   Drei Wege:
+   1. E-Mail mit PDF: Teilen-Menü mit PDF, Betreff und Text. Mail wählen, die kopierte Adresse bei «An» einsetzen.
+   2. E-Mail mit Link: Mail-App öffnet sich mit Adresse, Betreff, Text und OneDrive-Link zum PDF (braucht Internet).
+   3. Nachrichten, AirDrop, WhatsApp …: Teilen-Menü mit PDF und kurzem Text.
+   Absender ist das Mailkonto des Geräts. Die Signatur kommt aus den Einstellungen (wie in Outlook, als Text). */
+const sigDefault=()=>{const F=L.firma;return['Freundliche Grüsse',F.techniker||'','',F.name||'',[F.tel,F.email].filter(Boolean).join('  |  '),F.web||''].join('\n').replace(/\n{3,}/g,'\n\n').trim()};
+const mailSig=()=>String(L.firma.signatur||'').trim()||sigDefault();
+const sendSubj=o=>`Rapport ${o.art||'Einsatz'}${o.nr?' '+o.nr:''}${o.teil?' ('+o.teil+')':''} – ${L.firma.name||'A. Corso Glas-Duschen'}`;
+const sendMsg=o=>{const n=clean(String((o.unterschrift&&o.unterschrift.name)||full(o)));
+return`Guten Tag${n?' '+n:''}\n\nVielen Dank für Ihren Auftrag. Gerne senden wir Ihnen den Rapport zu unserem Einsatz${o.datum?' vom '+dFull(o.datum):''}.\n\nBei Fragen sind wir gerne für Sie da.`};
+const sendBody=(st,url)=>st.msg.trim()+(url?`\n\nRapport (PDF) ansehen und herunterladen:\n${url}`:'')+'\n\n'+mailSig();
+const mailtoUrl=(st,url)=>`mailto:${st.to.split(/[,;\s]+/).filter(Boolean).map(x=>encodeURIComponent(x).replace(/%40/g,'@')).join(',')}?subject=${encodeURIComponent(st.subj)}&body=${encodeURIComponent(sendBody(st,url).replace(/\r?\n/g,'\r\n'))}`;
+const fmtMB=n=>n>=1048576?(n/1048576).toFixed(1).replace('.',',')+' MB':Math.max(1,Math.round(n/1024))+' KB';
+const versandHtml=o=>{const vs=(o.versand||[]).slice(-4);return vs.length?`<div class="upl">${vs.map(x=>{const d=new Date(x.t);return`<div class="ok"><i></i>${dShort(iso(d))}, ${pad(d.getHours())}:${pad(d.getMinutes())} · ${esc(x.wie)}${x.an?' an '+esc(x.an):''}</div>`}).join('')}</div>`:''};
+let sendSt=null;
+function openSend(o,blob){const st=sendSt={id:o.id,to:mailTo(o),msg:sendMsg(o),subj:sendSubj(o),file:null,url:'',urlInfo:'',err:''};
+const sg=mailSig().split('\n').map(x=>x.trim()).filter(Boolean);
+modal(`<h2>Rapport an Endkunde senden</h2>
+<label>E-Mail des Kunden<input id="sdTo" type="email" autocomplete="off" placeholder="name@beispiel.ch" value="${esc(st.to)}"></label>
+<div id="sdFile" class="sdfile"></div>
+<label style="margin-top:12px">Nachricht<textarea id="sdMsg" style="min-height:150px">${esc(st.msg)}</textarea></label>
+<p class="note" style="margin-top:4px">Darunter kommt Ihre Signatur: ${esc(sg.slice(0,3).join(' · '))} … – ändern unter Einstellungen (Logo antippen).</p>
+<h3 class="sdh">Wie senden?</h3><div class="sendopts" id="sdOpts"></div>
+<div class="row" style="margin-top:14px"><span class="grow"></span><button class="btn ghost" data-act="close">Schliessen</button></div>`,'wide');
+sendSt=st;updSend(o);
+(async()=>{const b=blob||await pdfBlob(o);if(sendSt!==st)return;
+if(!b){st.err='Das PDF konnte nicht erstellt werden.';return updSend(o)}
+st.file=new File([b],pdfName(o),{type:'application/pdf'});updSend(o);linkPrep(o,st)})()}
+function updSend(o){const st=sendSt;if(!st)return;const f=$('#sdFile'),op=$('#sdOpts');if(!f||!op)return;
+const nF=o.fotos.filter(x=>!x.vid).length,sig=o.unterschrift&&o.unterschrift.png;
+f.innerHTML=st.err?`${IC.doc}<span class="err">${esc(st.err)}</span>`:st.file?`${IC.doc}<span><b>${esc(st.file.name)}</b><small>${fmtMB(st.file.size)}${nF?' · mit '+nF+(nF===1?' Foto':' Fotos'):''}${sig?' · mit Unterschrift':''}</small></span>`:`${IC.doc}<span class="mut">PDF wird vorbereitet…</span>`;
+const ok=!!st.file;
+op.innerHTML=`<button class="sendopt" data-act="sendMail" ${ok?'':'disabled'}>${IC.mail}<b>E-Mail mit PDF</b><span>PDF im Anhang. ${st.to?'Die Adresse wird kopiert: im Mail bei «An» tippen › Einsetzen.':'Adresse im Mail eintragen.'}</span></button>
+${st.url?`<a class="sendopt ready" href="${esc(mailtoUrl(st,st.url))}" data-act="sendLink">${IC.link}<b>E-Mail mit Link öffnen</b><span>Link ist bereit. Adresse, Betreff und Text sind schon drin – jetzt tippen.</span></a>`
+:st.linkOk?`<button class="sendopt" data-act="linkMake">${IC.link}<b>E-Mail mit Link</b><span>Adresse, Betreff und Text sind schon drin. Der Kunde öffnet das PDF über einen Link.</span></button>`
+:`<button class="sendopt" disabled>${IC.link}<b>E-Mail mit Link</b><span>${esc(st.urlInfo||'Wird geprüft…')}</span></button>`}
+<button class="sendopt" data-act="sendShare" ${ok?'':'disabled'}>${IC.share}<b>Nachrichten, AirDrop, WhatsApp …</b><span>Öffnet das Teilen-Menü mit dem PDF.</span></button>`}
+/* OneDrive-Link (nur ansehen) zum abgelegten PDF: geht erst, wenn das PDF hochgeladen ist.
+   Der Link wird erst beim Antippen erstellt (nicht schon beim Öffnen des Fensters). */
+function linkPrep(o,st){if(sendSt!==st||st.url||st.linkBusy)return;const wait=(outSum[o.id]||[]).length;
+st.linkOk=false;st.urlInfo=auth!=='ok'?'Nur mit Microsoft-Anmeldung möglich.':!online()?'Nur mit Internet möglich.':(!o.ablage||wait)?'Geht, sobald der Rapport in OneDrive abgelegt ist…':'';
+if(!st.urlInfo)st.linkOk=true;updSend(o);
+if(!st.linkOk&&auth==='ok'&&online())setTimeout(()=>linkPrep(L.orders[st.id]||o,st),4000)}
+async function linkMake(o){const st=sendSt;if(!st||!st.linkOk||st.linkBusy||st.url)return;st.linkBusy=true;st.urlInfo='Link wird erstellt…';updSend(o);
+try{const r=await gfetch(pathUrl(o.ordner+'/'+pdfName(o),':/createLink'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'view',scope:'anonymous'})});
+const j=r.ok?await r.json():null;if(j&&j.link&&j.link.webUrl)st.url=j.link.webUrl;else st.urlInfo='Link nicht möglich (OneDrive '+r.status+').'}
+catch(e){st.urlInfo=e&&e.code==='login'?'Bitte bei Microsoft neu anmelden.':'Keine Verbindung zu OneDrive.'}
+st.linkBusy=false;if(st.url)st.linkOk=false;if(sendSt===st)updSend(o)}
+function logSend(o,wie,an){if(an){if(o.unterschrift)o.unterschrift.email=an;if(!o.kunde.email)o.kunde.email=an}
+(o.versand||(o.versand=[])).push({t:new Date().toISOString(),wie,an:an||''});save(o)}
+/* Teilen muss direkt im Tippen aufgerufen werden (Safari) – darum hier kein await davor */
+function sendVia(o,mail){const st=sendSt;if(!st||!st.file||st.id!==o.id)return;
+if(mail&&st.to){try{navigator.clipboard&&navigator.clipboard.writeText(st.to).catch(()=>{})}catch(_){}}
+const data={files:[st.file],title:st.subj,text:mail?sendBody(st,''):st.msg.trim()};
+let can=false;try{can=!!(navigator.canShare&&navigator.canShare(data))}catch(_){}
+if(!can){/* Gerät ohne Teilen-Menü (z. B. PC): PDF speichern und Mail mit Text öffnen */
+const u=URL.createObjectURL(st.file),a=document.createElement('a');a.href=u;a.download=st.file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
+toast(mail?'PDF gespeichert – bitte im Mail anhängen':'PDF gespeichert');if(mail)setTimeout(()=>{location.href=mailtoUrl(st,'')},400);return}
+navigator.share(data).then(()=>{logSend(o,mail?'E-Mail mit PDF':'Geteilt',mail?st.to:'');if(sendSt===st)close();render();toast(mail?'✓ An Mail übergeben':'✓ Geteilt')})
+.catch(e=>{if(e&&e.name==='AbortError')return;console.warn(e);toast('Teilen nicht möglich: '+(e&&e.message||e))});
+if(mail&&st.to)toast('E-Mail-Adresse kopiert: '+st.to)}
+document.addEventListener('input',e=>{const st=sendSt,t=e.target;if(!st||!t||(t.id!=='sdTo'&&t.id!=='sdMsg'))return;
+if(t.id==='sdTo')st.to=t.value.trim();else st.msg=t.value;const o=L.orders[st.id];if(o)updSend(o)});
 const loadImg=src=>new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=src});
 const b2u=b=>new Promise((res,rej)=>{const f=new FileReader();f.onload=()=>res(f.result);f.onerror=rej;f.readAsDataURL(b)});
 let logoCache=null;
@@ -959,7 +1033,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=28;
+const APPV=29;
 /* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung) */
 try{const pv=+localStorage.getItem('rapport-ac-appv')||0;if(pv<APPV&&(pv||(navigator.serviceWorker&&navigator.serviceWorker.controller)))setTimeout(()=>toast('App aktualisiert – Version '+APPV),700);localStorage.setItem('rapport-ac-appv',String(APPV))}catch(e){}
 if('serviceWorker' in navigator&&location.protocol==='https:'){
@@ -971,5 +1045,5 @@ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadSW||newV
 navigator.serviceWorker.register('sw.js').then(reg=>{
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reg.update().catch(()=>{});tryReload()});
 setInterval(()=>{reg.update().catch(()=>{});tryReload()},5*60e3)}).catch(()=>{})}
-window.rapportDebug={L:()=>L,makePdf:id=>makePdf(L.orders[id]),inject:o=>{const n=norm(o,o.id);L.orders[n.id]=n;persist();render()},folderName:id=>folderName(L.orders[id]),match:(id,list)=>matchKunden(L.orders[id],list),put:(p,b,t)=>putFile(p,b,t),del:p=>gfetch(pathUrl(p),{method:'DELETE'}).then(r=>r.status),g:(u,opt)=>gfetch(u,opt),path:pathUrl,list:p=>listChildren(p),odScan:id=>odScan(L.orders[id]),odShow:(id,items)=>{odSt={oid:id,busy:false,sel:new Set(),typ:'vorher',items,root:odRoot(L.orders[id])};odDraw()}};
+window.rapportDebug={L:()=>L,makePdf:id=>makePdf(L.orders[id]),send:()=>sendSt,mailto:url=>sendSt&&mailtoUrl(sendSt,url),sig:()=>mailSig(),inject:o=>{const n=norm(o,o.id);L.orders[n.id]=n;persist();render()},folderName:id=>folderName(L.orders[id]),match:(id,list)=>matchKunden(L.orders[id],list),put:(p,b,t)=>putFile(p,b,t),del:p=>gfetch(pathUrl(p),{method:'DELETE'}).then(r=>r.status),g:(u,opt)=>gfetch(u,opt),path:pathUrl,list:p=>listChildren(p),odScan:id=>odScan(L.orders[id]),odShow:(id,items)=>{odSt={oid:id,busy:false,sel:new Set(),typ:'vorher',items,root:odRoot(L.orders[id])};odDraw()}};
 }
