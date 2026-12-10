@@ -90,7 +90,7 @@ return[{name:o.dname,loesung:o.loesung,taetigkeiten:o.taetigkeiten,material:o.ma
 function norm(v,id){const b=blank(),o=Object.assign(blank(),v||{});o.id=id||o.id;
 for(const k of['kunde','aufwand','glas','abhol'])o[k]=Object.assign(blank()[k],(v&&v[k])||{});
 for(const k of['material','dienst','fotos','folge'])if(!Array.isArray(o[k]))o[k]=[];
-o.ladung=(Array.isArray(o.ladung)?o.ladung:[]).map(x=>Object.assign({txt:'',nr:'',kartons:'',pakete:'',eigen:false},x||{}));
+o.ladung=(Array.isArray(o.ladung)?o.ladung:[]).map(x=>Object.assign({txt:'',nr:'',kartons:'',pakete:'',st:'',eigen:false},x||{}));
 if(!Array.isArray(o.aufwand.weitere))o.aufwand.weitere=[];
 o.duschen=(Array.isArray(o.duschen)?o.duschen:[]).map(u=>{const x=Object.assign(duBlank(),u||{});for(const k of['material','dienst'])if(!Array.isArray(x[k]))x[k]=[];return x});
 for(const k in b)if(typeof b[k]==='string'&&o[k]==null)o[k]='';
@@ -129,19 +129,26 @@ return`<div class="kart"><button class="btn ghost" data-act="kart" data-f="${k}"
 const matOrt=o=>{const t=o.materialTyp;if(t==='Kunde')return'Beim Endkunden';if(t==='Lager')return lager();
 if(t==='Fachmarkt'){const ab=abhOf(o),d=abhDat(o),weg=ab?ab.status==='abgeschlossen':!!(o.abholDatum&&o.abholDatum<=iso(new Date()));return weg?`Abgeholt${d?' am '+dShort(d):''}`:'Im Fachmarkt – noch abzuholen'}return''};
 const matTxt=o=>[matOrt(o),kartTxt(o)].filter(Boolean).join(' · ');
-/* Sammel-Abholung (Version 35): Ladeliste o.ladung [{txt, nr, kartons, pakete, eigen}] – pro Kunde/Objekt eine Zeile mit eigener Anzahl
-   (kleine − / + Zähler im Feld Auftrag – Beschreibung). Das Total steht in o.kartons / o.pakete.
-   Eine geänderte Zahl geht auch in den offenen Auftrag mit derselben Nummer (Montage/Service). eigen = von Hand hinzugefügte Zeile. */
+/* Sammel-Abholung (Version 35/36): Ladeliste o.ladung [{txt, nr, kartons, pakete, st, eigen}] – pro Kunde/Objekt eine Zeile mit eigener Anzahl
+   (kleine − / + Zähler im Feld Auftrag – Beschreibung). Das Total steht in o.kartons / o.pakete; Zeilen "nicht vor Ort" zählen nicht mit.
+   st: '' offen · 'ok' eingeladen · 'fehlt' nicht vor Ort. Jede Zeile lässt sich entfernen (der Auftrag selbst bleibt).
+   Eine geänderte Zahl geht auch in den offenen Auftrag mit derselben Nummer (Montage/Service); ist das Material dort "im Fachmarkt",
+   setzt "eingeladen" das Abholdatum und "nicht vor Ort" nimmt es wieder weg (noch abzuholen). eigen = von Hand hinzugefügte Zeile. */
 const hasLad=o=>o.art==='Abholung'&&Array.isArray(o.ladung)&&o.ladung.length>0;
+const LST={ok:'eingeladen',fehlt:'nicht vor Ort'};
 const ladTxt=x=>Object.keys(CNT).filter(k=>+x[k]>0).map(k=>cntWort(k,+x[k])).join(' · ');
-const ladList=o=>o.ladung.filter(x=>x.txt||ladTxt(x)).map(x=>(x.txt||'Weitere Position')+(ladTxt(x)?': '+ladTxt(x):''));
-function ladTotal(o){for(const k of Object.keys(CNT)){const s=o.ladung.reduce((a,x)=>a+(parseInt(x[k],10)||0),0);o[k]=s?String(s):''}}
-function ladSync(x){if(!x||!x.nr)return;for(const y of Object.values(L.orders))if(y.nr===x.nr&&y.art!=='Abholung'&&y.status!=='abgeschlossen'){let ch=false;
-for(const k of Object.keys(CNT)){const n=String(x[k]||'').trim();if(n&&String(y[k]||'').trim()!==n){y[k]=n;ch=true}}if(ch)save(y)}}
+const ladList=o=>o.ladung.filter(x=>x.txt||ladTxt(x)).map(x=>(x.txt||'Weitere Position')+(ladTxt(x)?': '+ladTxt(x):'')+(LST[x.st]?' – '+LST[x.st]:''));
+function ladTotal(o){for(const k of Object.keys(CNT)){const s=o.ladung.reduce((a,x)=>a+(x.st==='fehlt'?0:parseInt(x[k],10)||0),0);o[k]=s?String(s):''}}
+function ladSync(o,x){if(!x||!x.nr)return;for(const y of Object.values(L.orders))if(y.nr===x.nr&&y.art!=='Abholung'&&y.status!=='abgeschlossen'){let ch=false;
+if(x.st!=='fehlt')for(const k of Object.keys(CNT)){const n=String(x[k]||'').trim();if(n&&String(y[k]||'').trim()!==n){y[k]=n;ch=true}}
+if(y.materialTyp==='Fachmarkt'&&x.st){const d=x.st==='ok'?(o.datum||iso(new Date())):'';if((y.abholDatum||'')!==d){y.abholDatum=d;ch=true}}
+if(ch)save(y)}}
 const ladStep=(i,x,k)=>`<div class="kart sm"><button class="btn ghost" data-act="ladK" data-f="ladung.${i}.${k}" data-v="-1" aria-label="Ein ${CNT[k][0]} weniger">−</button><input type="number" inputmode="numeric" min="0" data-f="ladung.${i}.${k}" value="${esc(x[k]||'')}" placeholder="0" aria-label="Anzahl ${CNT[k][1]}"><button class="btn ghost" data-act="ladK" data-f="ladung.${i}.${k}" data-v="1" aria-label="Ein ${CNT[k][0]} mehr">+</button><span class="kl">${CNT[k][1]}</span></div>`;
-function ladHtml(o,closed){return`<div class="lad">${o.ladung.map((x,i)=>`<div class="ladr"><div class="ladt">${x.eigen&&!closed?`<input data-f="ladung.${i}.txt" value="${esc(x.txt)}" placeholder="Kunde / Objekt und was eingeladen wird" autocomplete="off">`:esc(x.txt)||'<span class="mut">–</span>'}</div>
-<div class="ladc">${closed?`<b>${esc(ladTxt(x))||'–'}</b>`:Object.keys(CNT).map(k=>ladStep(i,x,k)).join('')+(x.eigen?`<button class="btn plain ladx" data-act="ladDel" data-v="${i}" aria-label="Zeile entfernen">${IC.x}</button>`:'')}</div></div>`).join('')}
-<div class="ladr tot"><div class="ladt"><b>Total</b></div><div class="ladc" id="ladTot"><b>${esc(kartTxt(o))||'–'}</b></div></div>
+const ladStBtn=(i,x,s,t)=>`<button class="btn ghost lst ${s}${x.st===s?' on':''}" data-act="ladSt" data-v="${i}" data-s="${s}" aria-pressed="${x.st===s}">${t}</button>`;
+function ladHtml(o,closed){return`<div class="lad">${o.ladung.map((x,i)=>`<div class="ladr${x.st?' '+x.st:''}"><div class="ladt">${x.eigen&&!closed?`<input data-f="ladung.${i}.txt" value="${esc(x.txt)}" placeholder="Kunde / Objekt und was eingeladen wird" autocomplete="off">`:esc(x.txt)||'<span class="mut">–</span>'}</div>
+<div class="ladc">${closed?`<b>${esc(ladTxt(x))||'–'}</b>${LST[x.st]?` <span class="lsttxt ${x.st}">${LST[x.st]}</span>`:''}`
+:Object.keys(CNT).map(k=>ladStep(i,x,k)).join('')+`<div class="lsts">${ladStBtn(i,x,'ok','✓ Eingeladen')}${ladStBtn(i,x,'fehlt','Nicht vor Ort')}</div><button class="btn plain ladx" data-act="ladDel" data-v="${i}" aria-label="Zeile entfernen" title="Zeile entfernen">${IC.x}</button>`}</div></div>`).join('')}
+<div class="ladr tot"><div class="ladt"><b>Total</b>${o.ladung.some(x=>x.st==='fehlt')?' <span class="mut">(ohne «nicht vor Ort»)</span>':''}</div><div class="ladc" id="ladTot"><b>${esc(kartTxt(o))||'–'}</b></div></div>
 ${closed?'':'<button class="btn ghost" data-act="ladAdd">+ Weitere Zeile</button>'}</div>`}
 function ladShow(o){const t=kartTxt(o)||'–',a=document.getElementById('ladTot'),s=document.querySelector('.ladsum');if(a)a.innerHTML=`<b>${esc(t)}</b>`;if(s)s.textContent=t}
 /* Arbeitszeit: nur Ankunft (Start) bis Fertig (Stopp). aufwand.weitere bleibt nur für alte Daten im Datenmodell. */
@@ -777,7 +784,7 @@ const f=el.dataset.f;if(!f||!cur())return;const o=cur();setPath(o,f,el.value);if
 if(f==='dname'||/^duschen\.\d+\.name$/.test(f)){const t=document.querySelector('.dtab[aria-pressed="true"]');if(t)t.innerHTML=dLbl(duList(o)[Math.min(duSel[o.id]||0,o.duschen.length)].label)+(o.status==='abgeschlossen'?' ✓':'')}
 if(f.startsWith('kunde.'))delete akten[o.id];
 if(CNT[f]){if(el.value&&+el.value<0){o[f]='0';el.value='0';save(o)}kartSync(o)}
-if(/^ladung\.\d+\.(kartons|pakete)$/.test(f)){if(el.value&&+el.value<0){setPath(o,f,'0');el.value='0'}ladTotal(o);ladSync(o.ladung[+f.split('.')[1]]);save(o);ladShow(o)}
+if(/^ladung\.\d+\.(kartons|pakete)$/.test(f)){if(el.value&&+el.value<0){setPath(o,f,'0');el.value='0'}ladTotal(o);ladSync(o,o.ladung[+f.split('.')[1]]);save(o);ladShow(o)}
 if(f.startsWith('aufwand.'))updAufwand(o);
 if(f==='nr'||f==='kunde.name'||f==='kunde.vorname')renderHeader();
 if((f==='art'||f==='materialTyp')&&edit)render();
@@ -849,9 +856,11 @@ else{close();const n=duCopy(o);curId=n.id;tab='arbeiten';edit=false;render();scr
 case'duDel':{const j=+v;ask(`Dusche ${duList(o)[j].nr} entfernen?`,'Lösung, Tätigkeiten, Material und Dienstleistungen dieser Dusche werden gelöscht.','Entfernen',()=>{o.duschen.splice(j-1,1);duSel[o.id]=0;save(o);renumFam(L.orders[o.teilVon||o.id]);render()});break}
 case'finish':{const m=missing(o);if(m.length)ask('Trotzdem abschliessen?','Noch nicht ausgefüllt: '+m.join(', ')+'.','Abschliessen',()=>closeOrder(o));else closeOrder(o);break}
 case'sigClear':{const s=sd(o);delete s.png;delete s.ok;sigSave();const c=$('#sig');if(c)c.getContext('2d').clearRect(0,0,c.width,c.height);sigRefresh(s);break}
-case'ladK':{if(!o)break;const f=b.dataset.f,n=Math.max(0,(parseInt(getPath(o,f),10)||0)+(+v));setPath(o,f,String(n));ladTotal(o);ladSync(o.ladung[+f.split('.')[1]]);save(o);const y=scrollY;render();scrollTo(0,y);break}
+case'ladK':{if(!o)break;const f=b.dataset.f,n=Math.max(0,(parseInt(getPath(o,f),10)||0)+(+v));setPath(o,f,String(n));ladTotal(o);ladSync(o,o.ladung[+f.split('.')[1]]);save(o);const y=scrollY;render();scrollTo(0,y);break}
 case'ladAdd':{if(!o)break;o.ladung.push({txt:'',nr:'',kartons:'',pakete:'',eigen:true});save(o);const y=scrollY;render();scrollTo(0,y);const t=document.querySelector(`[data-f="ladung.${o.ladung.length-1}.txt"]`);if(t)t.focus();break}
-case'ladDel':{if(!o)break;const x=o.ladung[+v];if(!x||!x.eigen)break;o.ladung.splice(+v,1);ladTotal(o);save(o);const y=scrollY;render();scrollTo(0,y);break}
+case'ladSt':{if(!o)break;const x=o.ladung[+v];if(!x)break;const s=b.dataset.s;x.st=x.st===s?'':s;ladTotal(o);ladSync(o,x);save(o);const y=scrollY;render();scrollTo(0,y);break}
+case'ladDel':{if(!o)break;const i=+v,x=o.ladung[i];if(!x)break;const del=()=>{o.ladung.splice(i,1);ladTotal(o);save(o);const y=scrollY;render();scrollTo(0,y)};
+if(x.eigen&&!x.txt&&!ladTxt(x))del();else ask('Zeile entfernen?',`«${esc(x.txt||'Weitere Position')}» wird aus der Ladeliste genommen. Der Auftrag selbst bleibt bestehen.`,'Entfernen',del);break}
 case'kart':{const k=b.dataset.f;if(!o||!CNT[k])break;const n=Math.max(0,(parseInt(cntOf(o,k),10)||0)+(+v));o[k]=String(n);save(o);kartSync(o);const y=scrollY;render();scrollTo(0,y);break}
 case'sigOk':{const s=sd(o);if(!s.png){toast('Bitte zuerst im weissen Feld unterschreiben');break}s.ok=true;sigSave();sigRefresh(s);toast('Unterschrift übernommen');break}
 case'reopen':ask('Rapport wieder öffnen?','Der Einsatz wird wieder bearbeitbar.'+(o.unterschrift&&o.unterschrift.png?' Die Unterschrift wird entfernt und muss neu eingeholt werden.':'')+' Bereits abgelegte Dateien in OneDrive bleiben, bis Sie erneut abschliessen.','Wieder öffnen',()=>{const u=o.unterschrift;if(u){sigDraft[o.id]={name:u.name,email:u.email,bemerkung:u.bemerkung};sigSave()}o.status='offen';o.unterschrift=null;o.abgeschlossen=null;save(o);render()});break;
@@ -1053,7 +1062,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=35;
+const APPV=36;
 /* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung) */
 try{const pv=+localStorage.getItem('rapport-ac-appv')||0;if(pv<APPV&&(pv||(navigator.serviceWorker&&navigator.serviceWorker.controller)))setTimeout(()=>toast('App aktualisiert – Version '+APPV),700);localStorage.setItem('rapport-ac-appv',String(APPV))}catch(e){}
 if('serviceWorker' in navigator&&location.protocol==='https:'){
