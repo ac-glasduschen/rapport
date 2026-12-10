@@ -393,7 +393,7 @@ function renderBanner(){const b=$('#banner');if(b)b.innerHTML=bannerHtml();setSy
 /* Verlauf: heute (oder der nächste Tag mit Einsätzen) steht oben unter der Kopfzeile, ältere Einsätze darüber */
 let listY=null;
 function scrollToToday(){const t=iso(new Date()),gs=[...document.querySelectorAll('#main .grp[data-d]')].filter(x=>x.dataset.d);
-const el=gs.find(x=>x.dataset.d>=t);if(!el){scrollTo(0,gs.length?document.documentElement.scrollHeight:0);return}
+const el=document.querySelector('#main .older')||gs.find(x=>x.dataset.d>=t);if(!el){scrollTo(0,gs.length?document.documentElement.scrollHeight:0);return}
 const hh=(($('#hd')||{}).offsetHeight||0)+((document.querySelector('#main>.tools')||{}).offsetHeight||0);scrollTo(0,Math.max(0,el.getBoundingClientRect().top+scrollY-hh-6))}
 function renderList(){
 const today=iso(new Date());const q=(L.ui.q||'').toLowerCase().trim();
@@ -408,7 +408,9 @@ const grp=l=>{const g=[];for(const o of l){const x=g[g.length-1];if(x&&x.d===o.d
    "Verlauf": alle Einsätze in einer Liste nach Datum (ältere oben); beim Öffnen steht heute oben, ältere sieht man durch Hochscrollen. */
 const done=o=>o.status==='abgeschlossen';
 const gHtml=gs=>gs.map(g=>{const ok=g.l.every(done);return`<div class="grp${ok?' ok':''}" data-d="${esc(g.d||'')}">${g.d===today?'Heute · ':''}${esc(g.d?dLong(g.d):'Ohne Datum')}${ok?' · <span class="gok">✓ erledigt</span>':''}</div>${g.l.map(card).join('')}`}).join('');
-const body=gHtml(grp(list.slice().sort(asc)));
+/* Verlauf: zwischen den vergangenen und den heutigen/kommenden Einsätzen ein Hinweis "▲ Frühere Einsätze" (Tippen = ganz nach oben) */
+const gs=grp(list.slice().sort(asc)),past=L.ui.day?[]:gs.filter(g=>g.d&&g.d<today),rest=gs.slice(past.length),nPast=past.reduce((a,g)=>a+g.l.length,0);
+const body=gHtml(past)+(past.length&&rest.length?`<button class="older" data-act="olderUp">▲ ${nPast} frühere${nPast===1?'r Einsatz':' Einsätze'} – nach oben scrollen</button>`:'')+gHtml(rest);
 const dayLbl=L.ui.day?(L.ui.day===today?'Heute, ':'')+dLong(L.ui.day):'Alle Einsätze';
 $('#main').innerHTML=`<div id="banner">${bannerHtml()}</div>
 <div class="tools"><label class="search" aria-label="Suchen">${IC.search}<input id="q" type="search" placeholder="Name, Ort, Nummer, Modell…" value="${esc(L.ui.q||'')}"></label></div>
@@ -766,6 +768,7 @@ case'filter':L.ui.filter=v;render();break;
 case'day':{const d=parseD(L.ui.day)||new Date();d.setDate(d.getDate()+(+v));L.ui.day=iso(d);render();break}
 case'today':L.ui.day=iso(new Date());render();break;
 case'allDays':L.ui.day='';render();scrollToToday();break;
+case'olderUp':scrollTo({top:0,behavior:'smooth'});break;
 case'sync':toast('Gleicht mit OneDrive ab…');L.kunden=null;syncAll();break;
 case'login':login();break;
 case'logout':ask('Abmelden?','Die Daten auf diesem iPad bleiben erhalten.','Abmelden',logout);break;
@@ -949,7 +952,9 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=23;
+const APPV=24;
+/* nach einem Update kurz melden, welche Version jetzt läuft */
+try{const pv=+localStorage.getItem('rapport-ac-appv')||0;if(pv&&pv<APPV)setTimeout(()=>toast('App aktualisiert – Version '+APPV),700);localStorage.setItem('rapport-ac-appv',String(APPV))}catch(e){}
 if('serviceWorker' in navigator&&location.protocol==='https:'){
 const hadSW=!!navigator.serviceWorker.controller;let newV=false;
 const idle=()=>!syncing&&!$('#ov').classList.contains('on')&&   // Entwürfe (Unterschrift, Anmerkung) sind gespeichert und überstehen das Neuladen
