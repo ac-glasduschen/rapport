@@ -41,8 +41,9 @@
    Version 36: Ladeliste – pro Zeile «Eingeladen» / «Nicht vor Ort» (zählt nicht ins Total) und Zeile entfernen (mit Rückfrage).
    Version 37: Offline – bei schwachem Empfang startet die App nach 3 s aus dem Speicher; nach einem Funkloch meldet sie sich selbst wieder an.
    Version 38: hell oder dunkel wie das iPad (Dunkelmodus), Logo im Dunkeln hell; Unterschriftfeld bleibt weiss.
-   Version 39: KI-Helfer – runder Knopf unten rechts öffnet Claude, auf Wunsch mit den Angaben des offenen Auftrags. */
-const VERSION = 'rapport-ac-39';
+   Version 39: KI-Helfer – runder Knopf unten rechts öffnet Claude, auf Wunsch mit den Angaben des offenen Auftrags.
+   Version 40: Suche unten in der Mitte, Tage links schmal, Heute/Verlauf/Abgleich ganz rechts; KI-Knopf oben rechts neben dem OneDrive-Status. */
+const VERSION = 'rapport-ac-40';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg', './apple-maps.svg',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js', './drops.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];

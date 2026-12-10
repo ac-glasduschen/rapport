@@ -410,7 +410,7 @@ toast(n?`${n===1?'1 Foto':n+' Fotos'} aus OneDrive übernommen`+(bad?` – ${bad
 
 /* ---------- Ansicht: Kopf + Liste ---------- */
 function renderHeader(){
-const right=`<div class="sync" id="sync"><span></span><i></i></div>`;
+const right=`<div class="hdr-r"><div class="sync" id="sync"><span></span><i></i></div><button class="ki" data-act="ki" aria-label="KI-Helfer – Fragen an Claude" title="KI-Helfer">${KI_SVG}</button></div>`;   // KI-Knopf rechts neben dem OneDrive-Status (Version 40)
 if(view==='list'){$('#hd').innerHTML=`<div class="wrap bar"><button class="ib" data-act="settings" aria-label="Einstellungen"><img class="logo" src="logo.png" alt="AC Corso Glas-Duschen"></button><h1>Aufträge</h1>${right}</div>`}
 else{const o=cur();const tabs=[['einsatz','Einsatz'],['aufwand','Aufwand'],['arbeiten','Arbeiten'],['fotos',`Fotos (${o.fotos.length})`],['rapport','Rapport'],['verlauf','History']];
 $('#hd').innerHTML=`<div class="wrap bar"><button class="ib" data-act="back" aria-label="Zurück">${IC.back}</button><h1>${esc(o.nr||'Neuer Einsatz')}<small>${esc(nameVn(o))}${o.teil?' · '+esc(o.teil)+(o.dname?' – '+esc(o.dname):''):''}</small></h1>${right}</div>
@@ -429,7 +429,7 @@ addEventListener('resize',()=>{const h=$('#hd');if(h)document.documentElement.st
 function scrollToToday(){const t=iso(new Date()),gs=[...document.querySelectorAll('#main .grp[data-d]')].filter(x=>x.dataset.d);
 const el=document.querySelector('#main .older')||gs.find(x=>x.dataset.d>=t);if(!el){scrollTo(0,gs.length?document.documentElement.scrollHeight:0);return}
 const tl=document.querySelector('#main>.tools'),hh=(($('#hd')||{}).offsetHeight||0)+(tl&&getComputedStyle(tl).position==='sticky'?tl.offsetHeight:0);scrollTo(0,Math.max(0,el.getBoundingClientRect().top+scrollY-hh-6))}
-function renderList(){
+function renderList(onlyBody){
 const today=iso(new Date());const q=(L.ui.q||'').toLowerCase().trim();
 /* Version 21: kein Filter Offen/Abgeschlossen und kein "Neuer Einsatz" mehr (Einsätze kommen vom PC).
    Ein Tag: alle Einsätze dieses Tages. Tage wechseln, Heute und Verlauf stehen unten am Bildschirmrand. */
@@ -446,11 +446,17 @@ const gHtml=gs=>gs.map(g=>{const ok=g.l.every(done);return`<div class="grp${ok?'
 const gs=grp(list.slice().sort(asc)),past=L.ui.day?[]:gs.filter(g=>g.d&&g.d<today),rest=gs.slice(past.length),nPast=past.reduce((a,g)=>a+g.l.length,0);
 const body=gHtml(past)+(past.length&&rest.length?`<button class="older" data-act="olderUp">▲ ${nPast} frühere${nPast===1?'r Auftrag':' Aufträge'} – nach oben scrollen</button>`:'')+gHtml(rest);
 const dayLbl=L.ui.day?(L.ui.day===today?'Heute, ':'')+dFull(L.ui.day):'Alle Aufträge';
-$('#main').innerHTML=`<div id="banner">${bannerHtml()}</div>
-<div class="tools"><label class="search" aria-label="Suchen">${IC.search}<input id="q" type="search" placeholder="Name, Ort, Nummer, Modell…" value="${esc(L.ui.q||'')}"></label></div>
-${list.length?body:`<div class="empty">${Object.keys(L.orders).length?'Keine Aufträge für diese Auswahl.':'Noch keine Aufträge. Neue Aufträge kommen vom PC über OneDrive.'}</div>`}
-<nav class="daybar" aria-label="Tage"><div class="wrap days"><button class="sq" data-act="day" data-v="-1" aria-label="Vorheriger Tag">${IC.l}</button><span class="lbl"><span class="lg">${esc(dayLbl)}</span><span class="sh">${esc(L.ui.day?(L.ui.day===today?'Heute':dShort(L.ui.day)):'Alle')}</span></span><button class="sq" data-act="day" data-v="1" aria-label="Nächster Tag">${IC.r}</button>
-<span class="grow"></span><button class="chip" data-act="today" aria-pressed="${L.ui.day===today}">Heute</button><button class="chip" data-act="allDays" aria-pressed="${!L.ui.day}">Verlauf</button>${auth==='ok'?`<button class="sq" data-act="sync" aria-label="Mit OneDrive abgleichen">${IC.sync}</button>`:''}</div></nav>`}
+/* Version 40: Suche unten in der Leiste (Mitte), Tage links schmal, Heute/Verlauf/Abgleich ganz rechts.
+   Beim Tippen in der Suche wird nur die Liste (#lbody) neu gezeichnet – die Tastatur bleibt offen. */
+const inner=list.length?body:`<div class="empty">${Object.keys(L.orders).length?'Keine Aufträge für diese Auswahl.':'Noch keine Aufträge. Neue Aufträge kommen vom PC über OneDrive.'}</div>`;
+if(onlyBody&&$('#lbody')){$('#lbody').innerHTML=inner;return}
+const dd=parseD(L.ui.day),short=!L.ui.day?'Alle':L.ui.day===today?'Heute':dd?`${WD[dd.getDay()].slice(0,2)} ${dd.getDate()}.${dd.getMonth()+1}.`:'–';
+$('#main').innerHTML=`<div id="banner">${bannerHtml()}</div><div id="lbody">${inner}</div>
+<nav class="daybar" aria-label="Tage und Suche"><div class="dbar">
+<div class="dnav"><button class="sq" data-act="day" data-v="-1" aria-label="Vorheriger Tag">${IC.l}</button><span class="lbl" title="${esc(dayLbl)}" aria-label="${esc(dayLbl)}">${esc(short)}</span><button class="sq" data-act="day" data-v="1" aria-label="Nächster Tag">${IC.r}</button></div>
+<label class="search" aria-label="Suchen">${IC.search}<input id="q" type="search" placeholder="Name, Ort, Nummer, Modell…" value="${esc(L.ui.q||'')}" enterkeyhint="search"></label>
+<div class="dright"><button class="chip" data-act="today" aria-pressed="${L.ui.day===today}">Heute</button><button class="chip" data-act="allDays" aria-pressed="${!L.ui.day}">Verlauf</button>${auth==='ok'?`<button class="sq" data-act="sync" aria-label="Mit OneDrive abgleichen">${IC.sync}</button>`:''}</div>
+</div></nav>`}
 function card(o){const done=o.status==='abgeschlossen';const adr=o.art==='Abholung'?[o.abhol.name,...abhAdr(o)].filter(Boolean).join(', '):[o.kunde.strasse,clean(`${o.kunde.plz} ${o.kunde.ort}`)].filter(Boolean).join(', ');
 const wait=(outSum[o.id]||[]).length,fl=o.folge.filter(x=>x!=='Erledigt');
 return`<button class="card ${done?'done':''}" data-act="open" data-id="${esc(o.id)}"><span class="kind">${kindHtml(o.art)}</span>
@@ -798,7 +804,7 @@ let pickDraw=null;
 function setPath(o,p,v){const k=p.split('.');let t=o;for(let i=0;i<k.length-1;i++)t=t[k[i]];t[k[k.length-1]]=v}
 function getPath(o,p){return p.split('.').reduce((t,k)=>t==null?t:t[k],o)}
 $('#main').addEventListener('input',e=>{const el=e.target;
-if(el.id==='q'){L.ui.q=el.value;persist();const pos=el.selectionStart;renderList();const q=$('#q');q.focus();try{q.setSelectionRange(pos,pos)}catch(_){}return}
+if(el.id==='q'){L.ui.q=el.value;persist();const pos=el.selectionStart;renderList(true);const q=$('#q');q.focus();try{q.setSelectionRange(pos,pos)}catch(_){}return}
 if(el.dataset.sig&&cur()){sd(cur())[el.dataset.sig]=el.value;sigSave();return}
 const f=el.dataset.f;if(!f||!cur())return;const o=cur();setPath(o,f,el.value);if(f.startsWith('kunde.')&&o.ordnerNeu){o.ordner='';o.ordnerNeu=false}save(o);
 if(f==='dname'||/^duschen\.\d+\.name$/.test(f)){const t=document.querySelector('.dtab[aria-pressed="true"]');if(t)t.innerHTML=dLbl(duList(o)[Math.min(duSel[o.id]||0,o.duschen.length)].label)+(o.status==='abgeschlossen'?' ✓':'')}
@@ -1085,7 +1091,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=39;
+const APPV=40;
 /* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung) */
 try{const pv=+localStorage.getItem('rapport-ac-appv')||0;if(pv<APPV&&(pv||(navigator.serviceWorker&&navigator.serviceWorker.controller)))setTimeout(()=>toast('App aktualisiert – Version '+APPV),700);localStorage.setItem('rapport-ac-appv',String(APPV))}catch(e){}
 if('serviceWorker' in navigator&&location.protocol==='https:'){
