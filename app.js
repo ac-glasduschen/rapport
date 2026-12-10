@@ -222,15 +222,19 @@ function logout(){if(msalApp&&account)msalApp.logoutRedirect({account,postLogout
 const G='https://graph.microsoft.com/v1.0';
 const enc=p=>p.split('/').filter(Boolean).map(encodeURIComponent).join('/');
 const pathUrl=(p,s)=>s?`/me/drive/root:/${enc(p)}:${s}`:`/me/drive/root:/${enc(p)}`;
+/* Version 51: jede Anfrage hat eine Frist – Lesen 30 s, Hochladen 2 Min. plus Zeit für die Grösse (mind. 20 KB/s).
+   Vorher konnte ein hängendes Hochladen im Funkloch den ganzen Abgleich bis zum Neustart der App blockieren. */
 async function gfetch(u,opt={}){const t=await token();let r;
-const ac=!opt.method||opt.method==='GET'?new AbortController():null,tm=ac&&setTimeout(()=>ac.abort(),30000);   // Lesen: bei Funkloch nach 30 s aufgeben (Hochladen ohne Frist)
-try{r=await fetch(u.startsWith('http')?u:G+u,Object.assign({},opt,ac?{signal:ac.signal}:{},{headers:Object.assign({Authorization:'Bearer '+t},opt.headers||{})}))}catch(e){throw{code:'net'}}finally{clearTimeout(tm)}
+const get=!opt.method||opt.method==='GET',sz=(opt.body&&opt.body.size)||0,ac=new AbortController(),tm=setTimeout(()=>ac.abort(),get?30000:120000+sz/20);
+try{r=await fetch(u.startsWith('http')?u:G+u,Object.assign({},opt,{signal:ac.signal},{headers:Object.assign({Authorization:'Bearer '+t},opt.headers||{})}))}catch(e){throw{code:'net'}}finally{clearTimeout(tm)}
 if(r.status===401){auth='erneuern';renderBanner();throw{code:'login'}}
 if(r.status===429||r.status===503){throw{code:'net'}}
 return r}
 /* Dateien lesen nur über die downloadUrl: /content leitet um, was der Browser mit Anmeldung nicht zulässt */
-async function readText(p){const r=await gfetch(pathUrl(p));if(r.status===404)return null;if(!r.ok)throw{code:'graph',status:r.status};
-const it=await r.json();const dl=it['@microsoft.graph.downloadUrl'];if(!dl)return null;let x;try{x=await fetch(dl)}catch(e){throw{code:'net'}}return x.ok?x.text():null}
+async function readItem(p){const r=await gfetch(pathUrl(p));if(r.status===404)return null;if(!r.ok)throw{code:'graph',status:r.status};
+const it=await r.json();const dl=it['@microsoft.graph.downloadUrl'];if(!dl)return null;const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),30000);
+try{const x=await fetch(dl,{signal:ac.signal});return x.ok?{text:await x.text(),et:it.eTag||'',mod:it.lastModifiedDateTime||''}:null}catch(e){throw{code:'net'}}finally{clearTimeout(tm)}}
+async function readText(p){const x=await readItem(p);return x?x.text:null}
 async function listChildren(p){let u=pathUrl(p,'/children?$top=200');const out=[];
 while(u){const r=await gfetch(u);if(r.status===404)return null;if(!r.ok)throw{code:'graph',status:r.status};const j=await r.json();out.push(...j.value);u=j['@odata.nextLink']||null}return out}
 async function putFile(p,blob,type,lbl){if(blob.size>4e6)return putBig(p,blob,lbl);const r=await gfetch(pathUrl(p,'/content?@microsoft.graph.conflictBehavior=replace'),{method:'PUT',headers:{'Content-Type':type||'application/octet-stream'},body:blob});
@@ -239,7 +243,8 @@ if(!r.ok)throw{code:'graph',status:r.status};return r.json()}
 async function putBig(p,blob,lbl){const r=await gfetch(pathUrl(p,'/createUploadSession'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({item:{'@microsoft.graph.conflictBehavior':'replace'}})});
 if(!r.ok)throw{code:'graph',status:r.status};const up=(await r.json()).uploadUrl,CH=320*1024*32;let res;
 for(let s=0;s<blob.size;s+=CH){const e=Math.min(s+CH,blob.size);
-try{res=await fetch(up,{method:'PUT',headers:{'Content-Range':`bytes ${s}-${e-1}/${blob.size}`},body:blob.slice(s,e)})}catch(x){throw{code:'net'}}
+const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),120000+(e-s)/20);
+try{res=await fetch(up,{method:'PUT',signal:ac.signal,headers:{'Content-Range':`bytes ${s}-${e-1}/${blob.size}`},body:blob.slice(s,e)})}catch(x){throw{code:'net'}}finally{clearTimeout(tm)}
 if(!res.ok)throw{code:'graph',status:res.status};if(lbl&&blob.size>2e7)toast(`${lbl}: ${Math.round(e/blob.size*100)} % hochgeladen`)}
 return res.json()}
 const okFolders=new Set();
@@ -267,29 +272,66 @@ if(!online()){setSync('offline');return}
 if(syncing){syncAgain=true;return}
 syncing=true;setSync('busy');
 try{
-await ensureFolder(ordersDir());
-for(const id of Object.keys(L.gone)){const r=await gfetch(pathUrl(ordersDir()+'/'+id+'.json'),{method:'DELETE'});if(r.ok||r.status===404){delete L.gone[id];delete L.meta[id]}}
-for(const id of Object.keys(L.dirty))await pushOrder(id);
-const items=await listChildren(ordersDir())||[];const seen=new Set();let changed=false;
-for(const it of items){if(!it.file||!/\.json$/i.test(it.name))continue;const id=it.name.replace(/\.json$/i,'');seen.add(id);
+await ensureFolder(ordersDir());mergedN=0;let bad=0;
+for(const id of Object.keys(L.gone)){const r=await gfetch(pathUrl(ordersDir()+'/'+id+'.json'),{method:'DELETE'});if(r.ok||r.status===404){delete L.gone[id];delete L.meta[id];idb.del(baseKey(id))}}
+/* ein Auftrag, den OneDrive gerade nicht annimmt, hält die anderen nicht mehr auf (Version 51) */
+for(const id of Object.keys(L.dirty)){try{await pushOrder(id)}catch(e){if(!e||e.code!=='graph')throw e;bad++;console.warn('Push',id,e.status)}}
+const items=await listChildren(ordersDir());const seen=new Set();let changed=false;
+for(const it of items||[]){if(!it.file||!/\.json$/i.test(it.name))continue;const id=it.name.replace(/\.json$/i,'');seen.add(id);
 if(L.dirty[id]||L.gone[id])continue;const m=L.meta[id];
 if(!L.orders[id]||!m||m.mod!==it.lastModifiedDateTime){
-let v;try{v=JSON.parse(await readText(ordersDir()+'/'+it.name))}catch(e){if(e&&e.code==='login')throw e;continue}
-if(!v||typeof v!=='object')continue;L.orders[id]=norm(v,id);L.meta[id]={mod:it.lastModifiedDateTime};changed=true}}
-for(const id of Object.keys(L.orders))if(L.meta[id]&&!seen.has(id)&&!L.dirty[id]){delete L.orders[id];delete L.meta[id];changed=true}
+let x;try{x=await readItem(ordersDir()+'/'+it.name)}catch(e){if(e&&(e.code==='login'||e.code==='net'))throw e;continue}
+let v=null;try{v=x&&JSON.parse(x.text)}catch(e){}
+/* Version 51: während des Ladens auf diesem Gerät geändert → die eigene Eingabe bleibt (wird beim Hochladen zusammengeführt) */
+if(!v||typeof v!=='object'||L.dirty[id]||L.gone[id])continue;
+const n=norm(v,id);L.orders[id]=n;L.meta[id]={mod:x.mod||it.lastModifiedDateTime,et:x.et||it.eTag||'',b:1};setBase(id,stable(n));changed=true}
+else if(m){if(it.eTag&&m.et!==it.eTag)m.et=it.eTag;if(!m.b){setBase(id,stable(L.orders[id]));m.b=1}}}   // gleicher Stand wie in OneDrive: als Grundlage für das Zusammenführen merken
+/* Aufträge, die in OneDrive gelöscht wurden, auch hier entfernen – aber nie alle auf einmal, wenn der Ordner leer oder nicht lesbar ist */
+if(items&&(seen.size||Object.keys(L.meta).length<3))for(const id of Object.keys(L.orders))if(L.meta[id]&&!seen.has(id)&&!L.dirty[id]){delete L.orders[id];delete L.meta[id];idb.del(baseKey(id));changed=true}
 if(cntFill())changed=true;   // Kartons/Pakete aus Abholung/Ladeliste fest übernehmen (Version 47)
 await pullSettings();
-persist();lastSync=Date.now();setSync(Object.keys(L.dirty).length?'busy':'ok');
+persist();lastSync=Date.now();setSync(bad?'fehler':Object.keys(L.dirty).length?'busy':'ok');
+if(mergedN){toast(mergedN===1?'Ein Auftrag wurde auch auf einem anderen Gerät geändert – beides ist übernommen':mergedN+' Aufträge wurden auch auf einem anderen Gerät geändert – beides ist übernommen');changed=true}
 if(changed)softRender();
 }catch(e){setSync(e&&e.code==='login'?'login':e&&e.code==='net'?'offline':'fehler');if(e&&e.code==='graph')console.warn('Graph',e.status)}
 syncing=false;
 if(syncAgain){syncAgain=false;setTimeout(syncAll,300)}else{processOutbox();prefetchPdfs()}}
-async function pushOrder(id){const o=L.orders[id];if(!o){delete L.dirty[id];return}const snap=stable(o);
-const res=await putFile(ordersDir()+'/'+id+'.json',new Blob([snap],{type:'application/json'}),'application/json');
-L.meta[id]={mod:res.lastModifiedDateTime};if(stable(L.orders[id])===snap)delete L.dirty[id];persist()}
+/* ---------- Version 51: kein Überschreiben zwischen Geräten ----------
+   Hochgeladen wird nur, wenn der Auftrag in OneDrive noch der Stand ist, den dieses Gerät kennt (eTag, «If-Match»).
+   Hat ihn inzwischen ein anderes Gerät oder der PC geändert, werden beide Fassungen Feld für Feld zusammengeführt:
+   was nur auf einer Seite geändert wurde, bleibt; nur wenn beide Seiten dasselbe Feld geändert haben, gilt dieses Gerät.
+   Fotos (mit id) und Zeilen (gleiche Anzahl) werden einzeln zusammengeführt. Grundlage = letzter gemeinsamer Stand (IndexedDB «base:<id>»). */
+let mergedN=0;
+const baseKey=id=>'base:'+id,setBase=(id,s)=>idb.put(baseKey(id),s);
+const isO=x=>!!x&&typeof x==='object'&&!Array.isArray(x),sameV=(a,b)=>stable(a)===stable(b);
+const leer=x=>x==null||x===''||(Array.isArray(x)&&!x.length)||(isO(x)&&!Object.keys(x).length);
+function merge3(b,l,s){const hb=b!==undefined;
+if(sameV(l,s))return l;if(hb&&sameV(b,l))return s;if(hb&&sameV(b,s))return l;
+if(isO(l)&&isO(s)){const o={};for(const k of new Set([...Object.keys(l),...Object.keys(s)])){const v=merge3(isO(b)?b[k]:undefined,l[k],s[k]);if(v!==undefined)o[k]=v}return o}
+if(Array.isArray(l)&&Array.isArray(s)){const ba=Array.isArray(b)?b:[];
+if((l.length||s.length)&&[...l,...s].every(x=>isO(x)&&x.id)){const B=new Map(ba.filter(isO).map(x=>[x.id,x])),S=new Map(s.map(x=>[x.id,x])),LI=new Set(l.map(x=>x.id)),out=[];
+for(const x of l){const sx=S.get(x.id),bx=B.get(x.id);if(!sx){if(bx&&sameV(bx,x))continue;out.push(x)}else out.push(merge3(bx,x,sx))}   // dort gelöscht und hier unverändert → weg
+for(const x of s)if(!LI.has(x.id)&&!B.has(x.id))out.push(x);return out}   // dort neu dazugekommen
+if(ba.length===l.length&&l.length===s.length&&[...l,...s].every(isO))return l.map((x,i)=>merge3(isO(ba[i])?ba[i]:undefined,x,s[i]))}
+return leer(l)&&!leer(s)?s:l}
+async function mergeServer(id){const x=await readItem(ordersDir()+'/'+id+'.json');if(!L.orders[id])return;
+if(!x){delete L.meta[id];return}   // in OneDrive gelöscht: die Fassung dieses Geräts wird wieder hochgeladen (nichts geht verloren)
+let s=null;try{s=norm(JSON.parse(x.text),id)}catch(e){}
+if(!s){L.meta[id]={mod:x.mod,et:x.et};return}   // unlesbare Datei in OneDrive: Fassung dieses Geräts gilt
+const bt=await idb.get(baseKey(id));let b;try{b=bt?JSON.parse(bt):undefined}catch(e){}
+const l=L.orders[id];   // erst jetzt lesen: Eingaben während des Ladens gehören dazu
+const m=norm(merge3(b,JSON.parse(stable(l)),JSON.parse(stable(s))),id);
+L.orders[id]=m;L.meta[id]={mod:x.mod,et:x.et,b:1};setBase(id,stable(s));L.dirty[id]=1;mergedN++;persist()}
+async function pushOrder(id){for(let i=0;i<3;i++){const o=L.orders[id];if(!o){delete L.dirty[id];return}const snap=stable(o),p=ordersDir()+'/'+id+'.json',m=L.meta[id];let et=m&&m.et;
+if(m&&!et){const r=await gfetch(pathUrl(p));   // Stand aus einer älteren App-Version ohne eTag: zuerst nachsehen, ob OneDrive noch gleich ist
+if(r.ok){const it=await r.json();if(it.lastModifiedDateTime===m.mod)et=it.eTag||'';else{await mergeServer(id);continue}}else if(r.status!==404)throw{code:'graph',status:r.status}}
+const r=await gfetch(pathUrl(p,'/content?@microsoft.graph.conflictBehavior=replace'),{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},et?{'If-Match':et}:{}),body:new Blob([snap],{type:'application/json'})});
+if(r.status===412){await mergeServer(id);continue}   // inzwischen anderswo geändert
+if(!r.ok)throw{code:'graph',status:r.status};const res=await r.json();
+L.meta[id]={mod:res.lastModifiedDateTime,et:res.eTag||'',b:1};setBase(id,snap);if(stable(L.orders[id])===snap)delete L.dirty[id];persist();return}}
 let setT=null;
 async function pullSettings(){try{const t=await readText(L.cfg.appPfad+'/einstellungen.json');if(t){const v=JSON.parse(t);if(v&&v.firma&&!L.firmaDirty)L.firma=Object.assign(L.firma,v.firma)}}catch(e){if(e&&e.code==='login')throw e}
-if(L.firmaDirty){await putFile(L.cfg.appPfad+'/einstellungen.json',new Blob([JSON.stringify({firma:L.firma},null,2)]),'application/json');L.firmaDirty=false}
+if(L.firmaDirty){try{await putFile(L.cfg.appPfad+'/einstellungen.json',new Blob([JSON.stringify({firma:L.firma},null,2)]),'application/json');L.firmaDirty=false}catch(e){if(e&&(e.code==='login'||e.code==='net'))throw e}}
 /* Optionaler Katalog <appPfad>/katalog.json: {"material":[{"nr","bez","einheit"}],"dienst":[{"code","bez","einheit"}]} */
 if(!L.katalogT||Date.now()-L.katalogT>10*60000){try{const t=await readText(L.cfg.appPfad+'/katalog.json');L.katalogT=Date.now();
 if(t){const v=JSON.parse(t);if(v&&typeof v==='object')L.katalog={material:Array.isArray(v.material)?v.material:[],dienst:Array.isArray(v.dienst)?v.dienst:[]}}else L.katalog=null}catch(e){if(e&&e.code==='login')throw e}}}
@@ -320,16 +362,20 @@ if(m.length>1)return{path:'',many:true}}catch(e){if(e&&e.code==='login')throw e}
 return{path:base+'/'+folderName(o),auto:true,neu:true,many:false}}
 
 /* ---------- Ablage-Warteschlange (lädt hoch, sobald Internet da ist) ---------- */
-let outBusy=false;
+let outBusy=false,outErrT=0;
 async function refreshOutSum(){const all=await idb.all('out');outSum={};for(const[,v]of all){(outSum[v.oid]=outSum[v.oid]||[]).push(v.label)}}
 async function outAdd(item){await idb.put(item.key,item,'out')}
+/* Version 51: eine Datei, die OneDrive ablehnt, blockiert die übrigen nicht mehr – sie bleibt in der Warteschlange und wird später nochmals versucht */
 async function processOutbox(){
-if(outBusy||auth!=='ok'||!online())return;outBusy=true;
+if(outBusy||auth!=='ok'||!online())return;outBusy=true;let bad=0,st=0;
 try{const all=(await idb.all('out')).sort((a,b)=>a[1].t-b[1].t);
-for(const[k,v]of all){const dir=v.path.slice(0,v.path.lastIndexOf('/'));await ensureFolder(dir);await putFile(v.path,v.blob,v.type,v.label);await idb.del(k,'out');
+for(const[k,v]of all){const dir=v.path.slice(0,v.path.lastIndexOf('/'));
+try{await ensureFolder(dir);await putFile(v.path,v.blob,v.type,v.label)}catch(e){if(e&&e.code==='graph'){bad++;st=e.status;continue}throw e}
+await idb.del(k,'out');
 const o=L.orders[v.oid];if(o&&v.foto){const f=o.fotos.find(x=>x.id===v.foto);if(f){f.up=v.path;save(o)}}
 if(o&&o.ablage&&(!v.foto||v.ab)){o.ablage.ok=(o.ablage.ok||0)+1;if(o.ablage.ok>=o.ablage.n){o.ablage.status='fertig';o.ablage.fertig=new Date().toISOString()}save(o)}
 await refreshOutSum();if(view==='order'&&curId===v.oid&&(tab==='rapport'||tab==='fotos'))softRender()}
+if(bad&&Date.now()-outErrT>600e3){outErrT=Date.now();toast(`${bad===1?'1 Datei':bad+' Dateien'} noch nicht in OneDrive (Fehler ${st}) – wird später nochmals versucht`)}
 }catch(e){if(e&&e.code==='graph')toast('Ablage in OneDrive fehlgeschlagen ('+e.status+')')}
 outBusy=false;await refreshOutSum();if(view==='list')softRender()}
 /* Kundenordner bestimmen (falls noch keiner gesetzt ist) */
@@ -712,7 +758,7 @@ function duAddModal(){modal(`<h2>Weitere Dusche</h2><p class="mut" style="margin
 <div class="row" style="margin-top:14px"><span class="grow"></span><button class="btn ghost" data-act="close">Abbrechen</button></div>`)}
 /* Einsatz mit Fotos und Warteschlange entfernen (Datei in OneDrive wird beim nächsten Abgleich gelöscht) */
 async function dropOrder(o){for(const f of o.fotos)idb.del(f.id);for(const[k,x]of await idb.all('out'))if(x.oid===o.id)await idb.del(k,'out');
-delete L.orders[o.id];delete L.dirty[o.id];if(L.meta[o.id])L.gone[o.id]=1;persist();await refreshOutSum()}
+delete L.orders[o.id];delete L.dirty[o.id];if(L.meta[o.id])L.gone[o.id]=1;idb.del(baseKey(o.id));persist();await refreshOutSum()}
 function duCopy(o){const base=o.teilVon||o.id,k=famOf(o).reduce((s,x)=>s+1+x.duschen.length,0)+1,n=blank();
 for(const f of['nr','datum','zeitVon','zeitBis','art','kontakt','kontaktTel','auftragsnr','meldungsnr','abnr','hersteller','materialTyp','materialort','abholDatum','kartons','glaeser','pakete','beschreibung','anweisungen','ordner','ordnerNeu','bestellnr','bestelldaten','vgnr'])n[f]=o[f];
 n.kunde=Object.assign({},o.kunde);n.abhol=Object.assign({},o.abhol);n.id=base+'-d'+k;while(L.orders[n.id])n.id+='x';n.teil='Dusche '+k;n.teilVon=base;
@@ -1129,7 +1175,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=50;
+const APPV=51;
 /* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung);
    nach dem Knopf «Aktualisieren» melden, dass neu geladen wurde */
 try{const pv=+localStorage.getItem('rapport-ac-appv')||0,rf=sessionStorage.getItem('rapport-ac-refresh');sessionStorage.removeItem('rapport-ac-refresh');
@@ -1158,5 +1204,5 @@ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadSW||newV
 navigator.serviceWorker.register('sw.js').then(reg=>{swReg=reg;
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reg.update().catch(()=>{});tryReload()});
 setInterval(()=>{reg.update().catch(()=>{});tryReload()},5*60e3)}).catch(()=>{})}
-window.rapportDebug={L:()=>L,fill:()=>cntFill(),kOrd:o=>kOrd(o),pdfName:o=>pdfName(o),ki:id=>kiTxt(L.orders[id]),makePdf:id=>makePdf(L.orders[id]),send:()=>sendSt,mailto:url=>sendSt&&mailtoUrl(sendSt,url),sig:()=>mailSig(),inject:o=>{const n=norm(o,o.id);L.orders[n.id]=n;persist();render()},folderName:id=>folderName(L.orders[id]),match:(id,list)=>matchKunden(L.orders[id],list),put:(p,b,t)=>putFile(p,b,t),del:p=>gfetch(pathUrl(p),{method:'DELETE'}).then(r=>r.status),g:(u,opt)=>gfetch(u,opt),path:pathUrl,list:p=>listChildren(p),odScan:id=>odScan(L.orders[id]),odShow:(id,items)=>{odSt={oid:id,busy:false,sel:new Set(),typ:'vorher',items,root:odRoot(L.orders[id])};odDraw()}};
+window.rapportDebug={L:()=>L,fill:()=>cntFill(),merge3:(b,l,s)=>merge3(b,l,s),sync:()=>syncAll(),edit:(id,fn)=>{const o=L.orders[id];fn(o);save(o)},out:it=>outAdd(it),outRun:()=>processOutbox(),outAll:()=>idb.all('out'),kOrd:o=>kOrd(o),pdfName:o=>pdfName(o),ki:id=>kiTxt(L.orders[id]),makePdf:id=>makePdf(L.orders[id]),send:()=>sendSt,mailto:url=>sendSt&&mailtoUrl(sendSt,url),sig:()=>mailSig(),inject:o=>{const n=norm(o,o.id);L.orders[n.id]=n;persist();render()},folderName:id=>folderName(L.orders[id]),match:(id,list)=>matchKunden(L.orders[id],list),put:(p,b,t)=>putFile(p,b,t),del:p=>gfetch(pathUrl(p),{method:'DELETE'}).then(r=>r.status),g:(u,opt)=>gfetch(u,opt),path:pathUrl,list:p=>listChildren(p),odScan:id=>odScan(L.orders[id]),odShow:(id,items)=>{odSt={oid:id,busy:false,sel:new Set(),typ:'vorher',items,root:odRoot(L.orders[id])};odDraw()}};
 }
