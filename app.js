@@ -32,7 +32,7 @@ x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" s
 cam:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg>',
 gal:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 17 5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.6"/></svg>',
 vid:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2.5" y="6" width="13" height="12" rx="2"/><path d="m15.5 10.5 6-3.5v10l-6-3.5z"/></svg>',
-play:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="rgba(0,0,0,.55)"/><path d="M9.5 7.5v9l7.5-4.5z" fill="#fff"/></svg>',
+vplay:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="rgba(0,0,0,.55)"/><path d="M9.5 7.5v9l7.5-4.5z" fill="#fff"/></svg>',   // Abspielen auf dem Video (Version 48: eigener Name, vorher von "play" überschrieben)
 up:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18H6a4 4 0 0 1-.6-8A6 6 0 0 1 17 8.5h.5A4.5 4.5 0 0 1 18 18h-1"/><path d="M12 12v9m-3.5-5.5L12 12l3.5 3.5"/></svg>',
 doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 2.5h8l4 4v15H6z"/><path d="M14 2.5v4h4M9 13h6M9 17h6"/></svg>',
 cloud:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/><path d="M12 15V10m-2.5 2.5L12 10l2.5 2.5"/></svg>',
@@ -79,7 +79,7 @@ const short=a=>(ARTEN.find(x=>x[0]===a)||[a,a||'–'])[1];
 const kindHtml=a=>esc(short(a)).replace(/\n/g,'<br>');
 const nrm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
 function blank(){return{id:'e'+Date.now().toString(36),nr:'',datum:iso(new Date()),zeitVon:'',zeitBis:'',art:'Service',status:'offen',
-kunde:{name:'',vorname:'',strasse:'',plz:'',ort:'',tel:'',email:''},kontakt:'',kontaktTel:'',standort:'',auftragsnr:'',meldungsnr:'',abnr:'',hersteller:'',modell:'',materialTyp:'',materialort:'',abholDatum:'',kartons:'',pakete:'',beschreibung:'',anweisungen:'',
+kunde:{name:'',vorname:'',strasse:'',plz:'',ort:'',tel:'',email:''},kontakt:'',kontaktTel:'',standort:'',auftragsnr:'',meldungsnr:'',abnr:'',hersteller:'',modell:'',materialTyp:'',materialort:'',abholDatum:'',kartons:'',glaeser:'',pakete:'',beschreibung:'',anweisungen:'',
 aufwand:{ankunft:'',ende:'',weitere:[],pause:'',anfahrt:'',rueckfahrt:''},material:[],dienst:[],loesung:'',bezahlung:'',glas:{art:'',dicke:'',masse:'',beschlaege:'',silikon:''},
 taetigkeiten:'',bemerkung:'',folge:[],fotos:[],unterschrift:null,abgeschlossen:null,ordner:'',ablage:null,
 dname:'',duschen:[],teil:'',teilVon:'',nochTun:'',bestellnr:'',bestelldaten:'',vgnr:'',abhol:{name:'',strasse:'',plz:'',ort:'',tel:'',email:''},ladung:[]}}
@@ -90,7 +90,7 @@ return[{name:o.dname,loesung:o.loesung,taetigkeiten:o.taetigkeiten,material:o.ma
 function norm(v,id){const b=blank(),o=Object.assign(blank(),v||{});o.id=id||o.id;
 for(const k of['kunde','aufwand','glas','abhol'])o[k]=Object.assign(blank()[k],(v&&v[k])||{});
 for(const k of['material','dienst','fotos','folge'])if(!Array.isArray(o[k]))o[k]=[];
-o.ladung=(Array.isArray(o.ladung)?o.ladung:[]).map(x=>Object.assign({txt:'',nr:'',kartons:'',pakete:'',st:'',eigen:false},x||{}));
+o.ladung=(Array.isArray(o.ladung)?o.ladung:[]).map(x=>Object.assign({txt:'',nr:'',kartons:'',glaeser:'',pakete:'',st:'',eigen:false},x||{}));
 if(!Array.isArray(o.aufwand.weitere))o.aufwand.weitere=[];
 o.duschen=(Array.isArray(o.duschen)?o.duschen:[]).map(u=>{const x=Object.assign(duBlank(),u||{});for(const k of['material','dienst'])if(!Array.isArray(x[k]))x[k]=[];return x});
 for(const k in b)if(typeof b[k]==='string'&&o[k]==null)o[k]='';
@@ -102,27 +102,33 @@ if(o.art==='Abholung'&&!o.abhol.name&&!o.abhol.strasse&&o.materialort){const A=o
 const ls=String(o.materialort).replace(/\(?\s*Tel\.?:?\s*([\d\s+]{7,})\)?/i,(m,t)=>{A.tel=t.trim();return''}).split(/\n|,\s*/).map(x=>x.trim()).filter(Boolean);
 const i=ls.findIndex(l=>/^(CH-)?\d{4}\s/.test(l));if(i>=0){const m=/^(?:CH-)?(\d{4})\s+(.*)$/.exec(ls[i]);A.plz=m[1];A.ort=m[2];if(i>0)A.strasse=ls[i-1];if(i>1)A.name=ls.slice(0,i-1).join(', ')}else A.name=ls.join(', ')}
 if(o.art==='Abholung'&&!o.teilVon&&o.teil==='Dusche 1')o.teil='';   // eine Abholung ist keine Dusche
+if(o.art==='Abholung'&&o.ladung.length)ladTotal(o);   // Version 48: Total der Ladeliste immer aus den Zeilen rechnen
 if(!o.materialTyp&&o.materialort&&o.art!=='Abholung')o.materialTyp=/kunde|vor ort/i.test(o.materialort)?'Kunde':/lager/i.test(o.materialort)?'Lager':'Fachmarkt';
 return o}
 /* Materialstandort: noch offen / beim Endkunden / im Fachmarkt (Abholung) / im eigenen Lager – angezeigt nur als Stichwort, ohne Adresse */
 const MATORT=[['','noch offen'],['Kunde','Beim Endkunden'],['Fachmarkt','Im Fachmarkt (Hornbach, Obi …)'],['Lager','Im Lager']];
 const lager=()=>'Im Lager '+(L.firma.name||'A. Corso Glas-Duschen');
 const lines=s=>String(s||'').split(/\n|,\s*/).map(x=>x.trim()).filter(Boolean);
-const abhOf=o=>o.nr?Object.values(L.orders).find(x=>x.id!==o.id&&x.art==='Abholung'&&x.nr===o.nr):null;
+/* Abholung zu einem Auftrag: zuerst die eigene Abholung (gleiche Nummer), sonst eine Sammel-Abholung, in deren Ladeliste
+   der Auftrag als «eingeladen» steht (Version 48 – die Sammel-Abholung hat eine eigene Nummer, z. B. «Sammel Steiner»). */
+const abhOf=o=>{if(!o.nr)return null;const all=Object.values(L.orders).filter(x=>x.id!==o.id&&x.art==='Abholung');
+return all.find(x=>x.nr===o.nr&&!hasLad(x))||all.find(x=>hasLad(x)&&x.ladung.some(r=>r.nr===o.nr&&r.st==='ok'))||all.find(x=>x.nr===o.nr)||null};
 const montOf=o=>o.nr?Object.values(L.orders).find(x=>x.id!==o.id&&x.art!=='Abholung'&&x.nr===o.nr):null;
 const abhDat=o=>{const ab=abhOf(o);return o.abholDatum||(ab&&ab.datum)||''};
 const abhAdr=o=>[o.abhol.strasse,clean(`${o.abhol.plz} ${o.abhol.ort}`)].filter(Boolean);   // Adresse des Abholorts (Einsatz Abholung)
 /* Anzahl Kartons (z. B. Gläser) und Pakete (z. B. Dichtungen): bei der Abholung gezählt und in Montage/Service übernommen,
    dort jederzeit von Hand änderbar (+/− im Reiter Einsatz). Pakete gibt es beim Service (sonst nur, wenn schon eine Zahl da ist). */
-const CNT={kartons:['Karton','Kartons'],pakete:['Paket','Pakete']};
+/* Version 48: dazu lose Gläser (einzeln, nicht eingepackt) – z. B. Seebach: 3 Kartons und 2 lose Gläser */
+const CNT={kartons:['Karton','Kartons'],glaeser:['loses Glas','lose Gläser'],pakete:['Paket','Pakete']};
 const cntWort=(k,n)=>n+' '+CNT[k][+n===1?0:1];
 /* Version 46: Zahl aus der Ladeliste einer Sammel-Abholung (gleiche Nummer, nicht «nicht vor Ort»; «eingeladen» zuerst),
    auch wenn der Auftrag erst später vom PC kommt. Eigene Zahl im Auftrag hat immer Vorrang. */
 const ladCnt=(o,k)=>{if(!o.nr||o.art==='Abholung')return'';let best='';
 for(const a of Object.values(L.orders))if(a.id!==o.id&&hasLad(a))for(const x of a.ladung)if(x.nr===o.nr&&x.st!=='fehlt'){const n=String(x[k]||'').trim();if(n&&x.st==='ok')return n;if(n&&!best)best=n}
 return best};
-const cntOf=(o,k)=>{const ab=o.art!=='Abholung'&&abhOf(o);return String(o[k]||'').trim()||(ab&&!ab.sammel&&String(ab[k]||'').trim())||ladCnt(o,k)||''};
-const cntKeys=o=>{const sv=o.art==='Service'||(o.art==='Abholung'&&(montOf(o)||{}).art==='Service');return Object.keys(CNT).filter(k=>k==='kartons'||sv||cntOf(o,k))};
+const cntOf=(o,k)=>{const ab=o.art!=='Abholung'&&abhOf(o);return String(o[k]||'').trim()||(ab&&!ab.sammel&&!hasLad(ab)&&String(ab[k]||'').trim())||ladCnt(o,k)||''};
+/* Zähler: Kartons immer; Pakete beim Service, lose Gläser bei Montage/Abholung – sonst nur, wenn schon eine Zahl da ist */
+const cntKeys=o=>{const sv=o.art==='Service'||(o.art==='Abholung'&&(montOf(o)||{}).art==='Service');return Object.keys(CNT).filter(k=>k==='kartons'||(k==='pakete'?sv:!sv)||cntOf(o,k))};
 const kartTxt=o=>cntKeys(o).map(k=>cntOf(o,k)?cntWort(k,cntOf(o,k)):'').filter(Boolean).join(' · ');
 function kartSync(o){if(o.art!=='Abholung'||!o.nr||o.sammel||hasLad(o))return;   // Sammel-Abholung (Ware für mehrere Aufträge): Total nicht verteilen
 for(const x of Object.values(L.orders))if(x.nr===o.nr&&x.art!=='Abholung'&&x.status!=='abgeschlossen'){let ch=false;
@@ -138,7 +144,7 @@ const stepHtml=(o,k)=>{const v=String(o[k]||'').trim(),fb=v?'':cntOf(o,k);
 return`<div class="kart"><button class="btn ghost" data-act="kart" data-f="${k}" data-v="-1" aria-label="Ein ${CNT[k][0]} weniger">−</button><input type="number" inputmode="numeric" min="0" data-f="${k}" value="${esc(v)}" placeholder="${esc(fb||'0')}" aria-label="Anzahl ${CNT[k][1]}"><button class="btn ghost" data-act="kart" data-f="${k}" data-v="1" aria-label="Ein ${CNT[k][0]} mehr">+</button><span class="kl">${CNT[k][1]}</span></div>`};
 /* Materialstandort als Stichwort: Beim Endkunden / Im Lager … / Im Fachmarkt – noch abzuholen / Abgeholt am … */
 const matOrt=o=>{const t=o.materialTyp;if(t==='Kunde')return'Beim Endkunden';if(t==='Lager')return lager();
-if(t==='Fachmarkt'){const ab=abhOf(o),d=abhDat(o),weg=ab?ab.status==='abgeschlossen':!!(o.abholDatum&&o.abholDatum<=iso(new Date()));return weg?`Abgeholt${d?' am '+dShort(d):''}`:'Im Fachmarkt – noch abzuholen'}return''};
+if(t==='Fachmarkt'){const ab=abhOf(o),d=abhDat(o),weg=ab?ab.status==='abgeschlossen'||(hasLad(ab)&&ab.ladung.some(r=>r.nr===o.nr&&r.st==='ok')):!!(o.abholDatum&&o.abholDatum<=iso(new Date()));/* in der Ladeliste «eingeladen» = abgeholt */return weg?`Abgeholt${d?' am '+dShort(d):''}`:'Im Fachmarkt – noch abzuholen'}return''};
 const matTxt=o=>[matOrt(o),kartTxt(o)].filter(Boolean).join(' · ');
 /* Sammel-Abholung (Version 35/36): Ladeliste o.ladung [{txt, nr, kartons, pakete, st, eigen}] – pro Kunde/Objekt eine Zeile mit eigener Anzahl
    (kleine − / + Zähler im Feld Auftrag – Beschreibung). Das Total steht in o.kartons / o.pakete; Zeilen "nicht vor Ort" zählen nicht mit.
@@ -448,7 +454,7 @@ const today=iso(new Date());const q=(L.ui.q||'').toLowerCase().trim();
    Ein Tag: alle Einsätze dieses Tages. Tage wechseln, Heute und Verlauf stehen unten am Bildschirmrand. */
 let list=Object.values(L.orders);
 if(L.ui.day)list=list.filter(o=>o.datum===L.ui.day);
-if(q)list=list.filter(o=>[o.nr,o.auftragsnr,o.meldungsnr,o.abnr,o.bestellnr,o.bestelldaten,o.vgnr,o.abhol.name,o.abhol.ort,o.kunde.name,o.kunde.vorname,o.kunde.ort,o.kunde.strasse,o.beschreibung,o.modell,o.hersteller].join(' ').toLowerCase().includes(q));
+if(q)list=list.filter(o=>[o.nr,o.auftragsnr,o.meldungsnr,o.abnr,o.bestellnr,o.bestelldaten,o.vgnr,o.abhol.name,o.abhol.ort,o.kunde.name,o.kunde.vorname,o.kunde.ort,o.kunde.strasse,o.beschreibung,o.modell,o.hersteller,...o.ladung.map(x=>x.txt+' '+x.nr)].join(' ').toLowerCase().includes(q));
 const key=o=>(o.datum||'9')+(o.zeitVon||'99'),abFirst=o=>o.art==='Abholung'?0:1,asc=(a,b)=>key(a).localeCompare(key(b))||abFirst(a)-abFirst(b);
 const grp=l=>{const g=[];for(const o of l){const x=g[g.length-1];if(x&&x.d===o.datum)x.l.push(o);else g.push({d:o.datum,l:[o]})}return g};
 /* Version 23: kein "überfällig" mehr – ein Tag, an dem alle Einsätze abgeschlossen sind, heisst "erledigt".
@@ -511,7 +517,7 @@ ${inp('vgnr','Vg.-Nr. Ware',o.vgnr)}${inp('abnr','AB-Nummer (Auftragsbestätigun
 <div class="full">${inp('modell','Modell der Duschkabine',o.modell)}</div>
 ${o.art==='Ausmass'?'':o.art==='Abholung'?(hasLad(o)?'':cntKeys(o).map(k=>inp(k,`Anzahl ${CNT[k][1]} (eingeladen)`,o[k],'type="number" inputmode="numeric" min="0" placeholder="0"')).join(''))
 :`<label>Materialstandort<select data-f="materialTyp">${MATORT.map(([v,l])=>`<option value="${v}" ${o.materialTyp===v?'selected':''}>${v==='Lager'?esc(lager()):l}</option>`).join('')}</select></label>
-${cntKeys(o).map(k=>{const n=String((abhOf(o)||{})[k]||'').trim();return inp(k,'Anzahl '+CNT[k][1],o[k],`type="number" inputmode="numeric" min="0" placeholder="${n?'von der Abholung: '+esc(n):'falls bekannt'}"`)}).join('')}
+${cntKeys(o).map(k=>{const n=String(o[k]||'').trim()?'':cntOf(o,k);return inp(k,'Anzahl '+CNT[k][1],o[k],`type="number" inputmode="numeric" min="0" placeholder="${n?'von der Abholung: '+esc(n):'falls bekannt'}"`)}).join('')}
 ${o.materialTyp==='Fachmarkt'?`${inp('abholDatum','Abgeholt am (leer = Datum vom Einsatz Abholung)',o.abholDatum,'type="date"')}<label class="full">Fachmarkt (Name und Adresse)<textarea data-f="materialort" style="min-height:84px" placeholder="z. B. Hornbach 756&#10;Obfelderstrasse 37&#10;8910 Affoltern am Albis">${esc(o.materialort)}</textarea></label>`:''}`}
 <label class="full">Auftrag – Beschreibung<textarea data-f="beschreibung">${esc(o.beschreibung)}</textarea></label>
 <label class="full">Auftrag – Anweisungen<textarea data-f="anweisungen">${esc(o.anweisungen)}</textarea></label>
@@ -524,7 +530,7 @@ const pdfBox=o=>`<h2 style="margin-top:22px">Auftrag (PDF)</h2><div id="apdf">${
 if(o.art==='Abholung'){   // Abholung: links der Einsatz, rechts nur der Abholort (Fachmarkt)
 const A=o.abhol;
 // Reihenfolge (Wunsch Toni): Auftragsart, Hersteller, Nummern, Modell (leer = noch offen), Anzahl Kartons zuunterst
-cols=`<div><h2>Einsatz</h2>${kv('Auftragsart','Abholung')}${kv('Hersteller',esc(o.hersteller))}${nums}${kv('Modell',esc(o.modell)||'<span class="mut">noch offen</span>')}${hasLad(o)?kv('Eingeladen',`<b class="ladsum">${esc(kartTxt(o))||'–'}</b> <span class="mut">(Total der Ladeliste)</span>`):cntKeys(o).map(k=>kv('Anzahl '+CNT[k][1],closed?(o[k]?`<b>${esc(cntWort(k,o[k]))}</b>`:''):`<div class="karts">${stepHtml(o,k)}</div>`)).join('')}</div>
+cols=`<div><h2>Einsatz</h2>${kv('Auftragsart','Abholung')}${kv('Hersteller',esc(o.hersteller))}${nums}${kv('Modell',esc(o.modell)||'<span class="mut">noch offen</span>')}${hasLad(o)?kv('Eingeladen',`<b class="ladsum">${esc(kartTxt(o))||'–'}</b> <span class="mut">(Total für alle Kunden der Ladeliste – pro Kunde siehe unten)</span>`):cntKeys(o).map(k=>kv('Anzahl '+CNT[k][1],closed?(o[k]?`<b>${esc(cntWort(k,o[k]))}</b>`:''):`<div class="karts">${stepHtml(o,k)}</div>`)).join('')}</div>
 <div><h2>Abholort</h2>${kv('Name',esc(A.name)||'<span class="mut">noch offen</span>')}${kv('Adresse',adrHtml(abhAdr(o)))}${kv('Telefon',telA(A.tel))}${kv('E-Mail',mailA(A.email))}${pdfBox(o)}</div>`}
 else{   // links der Einsatz, rechts Kunde / Objektadresse
 const ab=abhOf(o),mo=matOrt(o),kt=kartTxt(o);
@@ -674,7 +680,7 @@ return`<div class="dcard">${tabs}<div class="dpanel">${head}<div class="dbody">
 function tabFotos(o){const nm=fotoNames(o),wait=new Set(outSum[o.id]||[]);
 const col=t=>{const lbl=t==='vorher'?'Vorher':'Nachher',fs=o.fotos.map((f,i)=>[f,i]).filter(([f])=>f.typ===t);
 const nf=fs.filter(([f])=>!f.vid).length,nv=fs.length-nf;
-const tile=(f,i)=>f.vid?`<div class="ph vid"><button class="vplay" data-act="playVid" data-v="${esc(f.id)}" aria-label="${lbl}-Video abspielen"><video data-video="${esc(f.id)}" muted playsinline preload="metadata"></video>${IC.play}<span class="vmiss">Video nur auf dem Aufnahme-Gerät</span></button><span class="vtag">${IC.vid} Video${f.mb?' · '+f.mb+' MB':''}</span>`
+const tile=(f,i)=>f.vid?`<div class="ph vid"><button class="vplay" data-act="playVid" data-v="${esc(f.id)}" aria-label="${lbl}-Video abspielen"><video data-video="${esc(f.id)}" muted playsinline preload="metadata"></video>${IC.vplay}<span class="vmiss">Video nur auf dem Aufnahme-Gerät</span></button><span class="vtag">${IC.vid} Video${f.mb?' · '+f.mb+' MB':''}</span>`
 :`<div class="ph"><img data-foto="${esc(f.id)}" alt="${lbl}-Foto">`;
 return`<section class="fcol"><div class="fhead"><h3>${lbl}</h3><span class="mut">${[nf?nf+(nf===1?' Foto':' Fotos'):'',nv?nv+(nv===1?' Video':' Videos'):''].filter(Boolean).join(' · ')}</span></div>
 <div class="fbtn"><button class="btn" data-act="cam" data-v="${t}">${IC.cam} Foto aufnehmen</button><button class="btn" data-act="vid" data-v="${t}">${IC.vid} Video aufnehmen</button><button class="btn ghost" data-act="gal" data-v="${t}">${IC.gal} Galerie</button><button class="btn ghost" data-act="odFotos" data-v="${t}">${IC.od} OneDrive</button></div>
@@ -691,7 +697,7 @@ function duAddModal(){modal(`<h2>Weitere Dusche</h2><p class="mut" style="margin
 async function dropOrder(o){for(const f of o.fotos)idb.del(f.id);for(const[k,x]of await idb.all('out'))if(x.oid===o.id)await idb.del(k,'out');
 delete L.orders[o.id];delete L.dirty[o.id];if(L.meta[o.id])L.gone[o.id]=1;persist();await refreshOutSum()}
 function duCopy(o){const base=o.teilVon||o.id,k=famOf(o).reduce((s,x)=>s+1+x.duschen.length,0)+1,n=blank();
-for(const f of['nr','datum','zeitVon','zeitBis','art','kontakt','kontaktTel','auftragsnr','meldungsnr','abnr','hersteller','materialTyp','materialort','abholDatum','kartons','pakete','beschreibung','anweisungen','ordner','ordnerNeu','bestellnr','bestelldaten','vgnr'])n[f]=o[f];
+for(const f of['nr','datum','zeitVon','zeitBis','art','kontakt','kontaktTel','auftragsnr','meldungsnr','abnr','hersteller','materialTyp','materialort','abholDatum','kartons','glaeser','pakete','beschreibung','anweisungen','ordner','ordnerNeu','bestellnr','bestelldaten','vgnr'])n[f]=o[f];
 n.kunde=Object.assign({},o.kunde);n.abhol=Object.assign({},o.abhol);n.id=base+'-d'+k;while(L.orders[n.id])n.id+='x';n.teil='Dusche '+k;n.teilVon=base;
 if(!o.teil&&o.status!=='abgeschlossen'){o.teil='Dusche 1';save(o)}
 save(n);return n}
@@ -823,7 +829,7 @@ const f=el.dataset.f;if(!f||!cur())return;const o=cur();setPath(o,f,el.value);if
 if(f==='dname'||/^duschen\.\d+\.name$/.test(f)){const t=document.querySelector('.dtab[aria-pressed="true"]');if(t)t.innerHTML=dLbl(duList(o)[Math.min(duSel[o.id]||0,o.duschen.length)].label)+(o.status==='abgeschlossen'?' ✓':'')}
 if(f.startsWith('kunde.'))delete akten[o.id];
 if(CNT[f]){if(el.value&&+el.value<0){o[f]='0';el.value='0';save(o)}kartSync(o)}
-if(/^ladung\.\d+\.(kartons|pakete)$/.test(f)){if(el.value&&+el.value<0){setPath(o,f,'0');el.value='0'}ladTotal(o);ladSync(o,o.ladung[+f.split('.')[1]]);save(o);ladShow(o)}
+if(/^ladung\.\d+\.(kartons|glaeser|pakete)$/.test(f)){if(el.value&&+el.value<0){setPath(o,f,'0');el.value='0'}ladTotal(o);ladSync(o,o.ladung[+f.split('.')[1]]);save(o);ladShow(o)}
 if(f.startsWith('aufwand.'))updAufwand(o);
 if(f==='nr'||f==='kunde.name'||f==='kunde.vorname')renderHeader();
 if((f==='art'||f==='materialTyp')&&edit)render();
@@ -897,7 +903,7 @@ case'duDel':{const j=+v;ask(`Dusche ${duList(o)[j].nr} entfernen?`,'Lösung, Tä
 case'finish':{const m=missing(o);if(m.length)ask('Trotzdem abschliessen?','Noch nicht ausgefüllt: '+m.join(', ')+'.','Abschliessen',()=>closeOrder(o));else closeOrder(o);break}
 case'sigClear':{const s=sd(o);delete s.png;delete s.ok;sigSave();const c=$('#sig');if(c)c.getContext('2d').clearRect(0,0,c.width,c.height);sigRefresh(s);break}
 case'ladK':{if(!o)break;const f=b.dataset.f,n=Math.max(0,(parseInt(getPath(o,f),10)||0)+(+v));setPath(o,f,String(n));ladTotal(o);ladSync(o,o.ladung[+f.split('.')[1]]);save(o);const y=scrollY;render();scrollTo(0,y);break}
-case'ladAdd':{if(!o)break;o.ladung.push({txt:'',nr:'',kartons:'',pakete:'',eigen:true});save(o);const y=scrollY;render();scrollTo(0,y);const t=document.querySelector(`[data-f="ladung.${o.ladung.length-1}.txt"]`);if(t)t.focus();break}
+case'ladAdd':{if(!o)break;o.ladung.push({txt:'',nr:'',kartons:'',glaeser:'',pakete:'',st:'',eigen:true});save(o);const y=scrollY;render();scrollTo(0,y);const t=document.querySelector(`[data-f="ladung.${o.ladung.length-1}.txt"]`);if(t)t.focus();break}
 case'ladSt':{if(!o)break;const x=o.ladung[+v];if(!x)break;const s=b.dataset.s;x.st=x.st===s?'':s;ladTotal(o);ladSync(o,x);save(o);const y=scrollY;render();scrollTo(0,y);break}
 case'ladDel':{if(!o)break;const i=+v,x=o.ladung[i];if(!x)break;const del=()=>{o.ladung.splice(i,1);ladTotal(o);save(o);const y=scrollY;render();scrollTo(0,y)};
 if(x.eigen&&!x.txt&&!ladTxt(x))del();else ask('Zeile entfernen?',`«${esc(x.txt||'Weitere Position')}» wird aus der Ladeliste genommen. Der Auftrag selbst bleibt bestehen.`,'Entfernen',del);break}
@@ -1105,7 +1111,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=47;
+const APPV=48;
 /* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung);
    nach dem Knopf «Aktualisieren» melden, dass neu geladen wurde */
 try{const pv=+localStorage.getItem('rapport-ac-appv')||0,rf=sessionStorage.getItem('rapport-ac-refresh');sessionStorage.removeItem('rapport-ac-refresh');
