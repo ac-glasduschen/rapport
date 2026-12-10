@@ -34,8 +34,9 @@
    Version 29: Rapport an Endkunde senden (E-Mail mit PDF, E-Mail mit Link, Teilen), Signatur in den Einstellungen.
    Version 30: Wassertropfen realistischer (Tropfenform mit Schleier, schräg pendelnd, grössere ruhende Tropfen, zwei Ebenen).
    Version 31: Tropfen schlanker und spitziger, klarer wie Wasser; mehr feste Tropfen gleichmässig verteilt; Wasserfilm breiter, unregelmässig und kürzer.
-   Version 32: Tropfen dezenter – ruhende klein und rund, weniger; laufende kleiner. */
-const VERSION = 'rapport-ac-32';
+   Version 32: Tropfen dezenter – ruhende klein und rund, weniger; laufende kleiner.
+   Version 33: Tropfen natürlicher – ruhende rund und leicht unregelmässig; laufende rutschen ruckweise fast gerade nach unten und fliessen zusammen. */
+const VERSION = 'rapport-ac-33';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg', './apple-maps.svg',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js', './drops.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
