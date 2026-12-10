@@ -192,7 +192,7 @@ const r=await msalApp.handleRedirectPromise();if(r&&r.account)account=r.account}
 if(!account&&msalApp){const a=msalApp.getAllAccounts();if(a.length)account=a[0]}
 auth=account?'ok':'abgemeldet'}
 async function token(){
-if(!msalApp||!account)throw{code:'login'};
+if(!msalApp||!account)throw{code:'login'};if(!online())throw{code:'net'};   // ohne Empfang nie 'Neu anmelden' auslösen
 try{const r=await msalApp.acquireTokenSilent({scopes:SCOPES,account});if(auth!=='ok'){auth='ok';renderBanner()}return r.accessToken}
 catch(e){if((window.msal&&e instanceof msal.InteractionRequiredAuthError)||/interaction_required|login_required|consent_required|no_tokens_found|monitor_window_timeout|token_renewal/i.test(String(e.errorCode||e.message))){auth='erneuern';renderBanner();throw{code:'login'}}throw{code:'net'}}}
 function login(){persist();if(!msalApp){toast('Microsoft-Verbindung ist noch nicht eingerichtet');return}
@@ -205,7 +205,8 @@ const G='https://graph.microsoft.com/v1.0';
 const enc=p=>p.split('/').filter(Boolean).map(encodeURIComponent).join('/');
 const pathUrl=(p,s)=>s?`/me/drive/root:/${enc(p)}:${s}`:`/me/drive/root:/${enc(p)}`;
 async function gfetch(u,opt={}){const t=await token();let r;
-try{r=await fetch(u.startsWith('http')?u:G+u,Object.assign({},opt,{headers:Object.assign({Authorization:'Bearer '+t},opt.headers||{})}))}catch(e){throw{code:'net'}}
+const ac=!opt.method||opt.method==='GET'?new AbortController():null,tm=ac&&setTimeout(()=>ac.abort(),30000);   // Lesen: bei Funkloch nach 30 s aufgeben (Hochladen ohne Frist)
+try{r=await fetch(u.startsWith('http')?u:G+u,Object.assign({},opt,ac?{signal:ac.signal}:{},{headers:Object.assign({Authorization:'Bearer '+t},opt.headers||{})}))}catch(e){throw{code:'net'}}finally{clearTimeout(tm)}
 if(r.status===401){auth='erneuern';renderBanner();throw{code:'login'}}
 if(r.status===429||r.status===503){throw{code:'net'}}
 return r}
@@ -239,7 +240,10 @@ const el=$('#sync');if(el){el.dataset.s=sync==='login'?'offline':sync==='fehler'
 const need=sync==='login'&&auth!=='aus';el.classList.toggle('need',need);   // kleines Schild "Anmelden" statt grossem Hinweis
 if(need){el.dataset.act='login';el.setAttribute('role','button')}else{el.removeAttribute('data-act');el.removeAttribute('role')}
 el.querySelector('span').textContent=need?(auth==='erneuern'?'Neu anmelden':'Anmelden'):t;el.title=need?'Mit Microsoft anmelden – Abgleich mit OneDrive':t}}
+let reAuthT=0;
 async function syncAll(){
+/* nach einem Funkloch: Anmeldung still erneuern, sobald wieder Empfang da ist (nicht dauerhaft 'Neu anmelden' zeigen) */
+if(auth==='erneuern'&&msalApp&&account&&online()&&Date.now()-reAuthT>60e3){reAuthT=Date.now();try{await token()}catch(e){}}
 if(auth!=='ok'){setSync(auth==='aus'?'lokal':'login');return}
 if(!online()){setSync('offline');return}
 if(syncing){syncAgain=true;return}
@@ -1062,7 +1066,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=36;
+const APPV=37;
 /* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung) */
 try{const pv=+localStorage.getItem('rapport-ac-appv')||0;if(pv<APPV&&(pv||(navigator.serviceWorker&&navigator.serviceWorker.controller)))setTimeout(()=>toast('App aktualisiert – Version '+APPV),700);localStorage.setItem('rapport-ac-appv',String(APPV))}catch(e){}
 if('serviceWorker' in navigator&&location.protocol==='https:'){

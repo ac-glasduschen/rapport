@@ -38,8 +38,9 @@
    Version 33: Tropfen natürlicher – ruhende rund und leicht unregelmässig; laufende rutschen ruckweise fast gerade nach unten und fliessen zusammen.
    Version 34: Wasserfilm so breit wie der Tropfen, läuft lang spitz aus; laufende Tropfen stocken fein, kommen auch von oben ins Bild. Sammel-Abholung (sammel) verteilt ihre Kartons nicht auf einzelne Aufträge.
    Version 35: Sammel-Abholung mit Ladeliste pro Kunde (kleine Zähler für Kartons und Pakete, Total automatisch); Titel 'Aufträge' statt 'Einsätze'.
-   Version 36: Ladeliste – pro Zeile «Eingeladen» / «Nicht vor Ort» (zählt nicht ins Total) und Zeile entfernen (mit Rückfrage). */
-const VERSION = 'rapport-ac-36';
+   Version 36: Ladeliste – pro Zeile «Eingeladen» / «Nicht vor Ort» (zählt nicht ins Total) und Zeile entfernen (mit Rückfrage).
+   Version 37: Offline – bei schwachem Empfang startet die App nach 3 s aus dem Speicher; nach einem Funkloch meldet sie sich selbst wieder an. */
+const VERSION = 'rapport-ac-37';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg', './apple-maps.svg',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js', './drops.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
@@ -59,8 +60,13 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   if (FONTS.includes(url.origin)) { e.respondWith(fromCache(req)); return; }   // Schriften auch offline
   if (url.origin !== location.origin) return;   // Microsoft/OneDrive nie zwischenspeichern
-  if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).catch(() => caches.match('./index.html')));
+  if (req.mode === 'navigate') {   // schwacher Empfang (Keller): nach 3 s die gespeicherte App zeigen statt warten
+    e.respondWith(new Promise(res => {
+      let done = false; const give = r => { if (!done && r) { done = true; res(r); } };
+      const t = setTimeout(() => caches.match('./index.html').then(give), 3000);
+      fetch(req).then(r => { clearTimeout(t); give(r); })
+        .catch(() => { clearTimeout(t); caches.match('./index.html').then(r => { give(r); if (!done) { done = true; res(Response.error()); } }); });
+    }));
     return;
   }
   e.respondWith(fromCache(req));
