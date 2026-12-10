@@ -333,7 +333,14 @@ await refreshOutSum();if(view==='order'&&curId===v.oid&&(tab==='rapport'||tab===
 }catch(e){if(e&&e.code==='graph')toast('Ablage in OneDrive fehlgeschlagen ('+e.status+')')}
 outBusy=false;await refreshOutSum();if(view==='list')softRender()}
 /* Kundenordner bestimmen (falls noch keiner gesetzt ist) */
-async function ensureOrdner(o){if(o.ordner)return true;const s=auth==='ok'&&online()?await suggestFolder(o).catch(()=>null):null;
+/* Version 49: Abholungen, die nicht bei Hornbach oder OBI sind (z. B. aus dem eigenen Lager bei Steiner Homedesign), kommen in den
+   Ordner «Abgeholte Ware» (bei den Kundenordnern). Hornbach/OBI: wie bisher zum Auftrag/Kunden (Duschservice-Ordner).
+   Ein von Hand gewählter Ordner («Ordner ändern») bleibt. */
+const ABH_DIR='Abgeholte Ware';
+const isBaumarkt=o=>/hornbach|\bobi\b/i.test([o.abhol.name,o.abhol.strasse,o.materialort].join(' '));
+const abhDir=()=>L.cfg.kundenPfad.replace(/\/+$/,'')+'/'+ABH_DIR;
+function lagerOrdner(o){if(o.art!=='Abholung'||isBaumarkt(o)||o.ordnerWahl||o.ordner===abhDir())return false;o.ordner=abhDir();o.ordnerNeu=false;return true}
+async function ensureOrdner(o){if(lagerOrdner(o))save(o);if(o.ordner)return true;const s=auth==='ok'&&online()?await suggestFolder(o).catch(()=>null):null;
 if(s&&s.many){await new Promise(res=>pickFolder(o,res));if(!o.ordner){toast('Kein Ordner gewählt');return false}}
 else o.ordner=(s&&s.path)||L.cfg.kundenPfad+'/'+folderName(o);return true}
 /* Dateinamen: "2026-12-04 Rudin Jens vorher 1.jpg", Videos "2026-12-04 Rudin Jens nachher video 1.mov" */
@@ -775,7 +782,8 @@ const id=o.id;
 return finish({png:s.png||null,name,email,bemerkung,zeit:new Date().toISOString()}).then(b=>{if(send&&b&&curId===id&&cur())openSend(cur(),b)})}
 let rzT;addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>{const o=cur();if(o&&view==='order'&&$('#sig'))setupSig(o)},200)});
 let folderLookup=null;
-async function autoFolder(o){if(o.ordner||auth!=='ok'||!online()||folderLookup===o.id)return;folderLookup=o.id;
+async function autoFolder(o){if(lagerOrdner(o)){save(o);const el=$('#fold');if(el)el.textContent=o.ordner.split('/').slice(-2).join(' / ');return}
+if(o.ordner||auth!=='ok'||!online()||folderLookup===o.id)return;folderLookup=o.id;
 try{const s=await suggestFolder(o);const el=$('#fold');if(curId!==o.id)return;
 if(s.many){if(el)el.textContent='Mehrere passende Ordner – bitte wählen'}else if(s.path){o.ordner=s.path;o.ordnerNeu=!!s.neu;save(o);if(el)el.textContent=s.path.split('/').slice(-2).join(' / ')+(s.neu?' (neu)':'')}}catch(e){const el=$('#fold');if(el)el.textContent=L.cfg.kundenPfad+' / '+folderName(o)}
 folderLookup=null}
@@ -915,7 +923,7 @@ case'sharePdf':sharePdf(o);break;
 case'shareNow':close();shareNow(false);break;
 case'pickFolder':pickFolder(o);break;
 case'pickSub':{const p=v;try{const ch=await listChildren(p);pickOpen[p]=(ch||[]).filter(x=>x.folder).map(x=>x.name)}catch(_){pickOpen[p]=[]}pickDraw&&pickDraw();break}
-case'pickSet':{o.ordner=v;o.ordnerNeu=false;delete akten[o.id];save(o);const d=pickDone;pickDone=null;close();render();d&&d();break}
+case'pickSet':{o.ordner=v;o.ordnerNeu=false;o.ordnerWahl=true;delete akten[o.id];save(o);const d=pickDone;pickDone=null;close();render();d&&d();break}
 case'pickCancel':{const d=pickDone;pickDone=null;close();d&&d();break}
 case'settings':settings();break;
 case'saveSettings':{for(const k of['name','adresse','tel','email','web','techniker'])L.firma[k]=$('#fi-'+k).value.trim();
@@ -1111,7 +1119,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=48;
+const APPV=49;
 /* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung);
    nach dem Knopf «Aktualisieren» melden, dass neu geladen wurde */
 try{const pv=+localStorage.getItem('rapport-ac-appv')||0,rf=sessionStorage.getItem('rapport-ac-refresh');sessionStorage.removeItem('rapport-ac-refresh');
