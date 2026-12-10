@@ -116,7 +116,12 @@ const abhAdr=o=>[o.abhol.strasse,clean(`${o.abhol.plz} ${o.abhol.ort}`)].filter(
    dort jederzeit von Hand änderbar (+/− im Reiter Einsatz). Pakete gibt es beim Service (sonst nur, wenn schon eine Zahl da ist). */
 const CNT={kartons:['Karton','Kartons'],pakete:['Paket','Pakete']};
 const cntWort=(k,n)=>n+' '+CNT[k][+n===1?0:1];
-const cntOf=(o,k)=>{const ab=o.art!=='Abholung'&&abhOf(o);return String(o[k]||'').trim()||(ab&&!ab.sammel&&String(ab[k]||'').trim())||''};
+/* Version 46: Zahl aus der Ladeliste einer Sammel-Abholung (gleiche Nummer, nicht «nicht vor Ort»; «eingeladen» zuerst),
+   auch wenn der Auftrag erst später vom PC kommt. Eigene Zahl im Auftrag hat immer Vorrang. */
+const ladCnt=(o,k)=>{if(!o.nr||o.art==='Abholung')return'';let best='';
+for(const a of Object.values(L.orders))if(a.id!==o.id&&hasLad(a))for(const x of a.ladung)if(x.nr===o.nr&&x.st!=='fehlt'){const n=String(x[k]||'').trim();if(n&&x.st==='ok')return n;if(n&&!best)best=n}
+return best};
+const cntOf=(o,k)=>{const ab=o.art!=='Abholung'&&abhOf(o);return String(o[k]||'').trim()||(ab&&!ab.sammel&&String(ab[k]||'').trim())||ladCnt(o,k)||''};
 const cntKeys=o=>{const sv=o.art==='Service'||(o.art==='Abholung'&&(montOf(o)||{}).art==='Service');return Object.keys(CNT).filter(k=>k==='kartons'||sv||cntOf(o,k))};
 const kartTxt=o=>cntKeys(o).map(k=>cntOf(o,k)?cntWort(k,cntOf(o,k)):'').filter(Boolean).join(' · ');
 function kartSync(o){if(o.art!=='Abholung'||!o.nr||o.sammel||hasLad(o))return;   // Sammel-Abholung (Ware für mehrere Aufträge): Total nicht verteilen
@@ -1093,7 +1098,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=45;
+const APPV=46;
 /* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung);
    nach dem Knopf «Aktualisieren» melden, dass neu geladen wurde */
 try{const pv=+localStorage.getItem('rapport-ac-appv')||0,rf=sessionStorage.getItem('rapport-ac-refresh');sessionStorage.removeItem('rapport-ac-refresh');

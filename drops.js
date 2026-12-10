@@ -11,6 +11,8 @@
    Bewegung wie auf einer echten Scheibe: die Tropfen kommen von oben ins Bild oder lösen sich von einem ruhenden Tropfen,
    rutschen ruckweise (laufen an, stocken, bleiben kurz hängen), grössere schneller, fast gerade nach unten
    mit kleinen seitlichen Versätzen. Unterwegs verlieren sie Wasser; treffen sie einen anderen Tropfen, fliessen sie zusammen.
+   Version 46: jeder Tropfen hat sein eigenes Tempo (einige etwas langsamer, einige etwas schneller); trifft er einen ruhenden
+   Tropfen, wird er nur wenig grösser, schiesst dafür kurz schneller los. Der Wasserfilm hat feine Wellen und kleine Zacken am Rand.
    Berührungen gehen durch (pointer-events: none). Ein/aus: Einstellungen › Darstellung. */
 (() => {
   const KEY = 'rapport-ac-fx';
@@ -161,9 +163,10 @@
       const hw = r * .92 * SL * Math.pow(1 - u, .75) * (.45 + .55 * Math.sqrt(age)) * Math.min(1, Math.sqrt(G[i] / (r * 1.4)));   // auch der Anfang läuft rund aus
       const qa = p[Math.max(0, i - 1)], qb = p[Math.min(end, i + 1)];
       let dx = qb.x - qa.x, dy = qb.y - qa.y; const n = Math.hypot(dx, dy) || 1; dx /= n; dy /= n;
-      const l = hw * (1 + q.wl), rr = hw * (1 + q.wr);
+      // Rand: langsames Schwanken (wl/wr) plus feine Wellen und Zacken (fl/fr); der Lichtsaum innen bleibt ruhiger
+      const lb = hw * (1 + q.wl), rb = hw * (1 + q.wr), l = hw * (1 + q.wl + (q.fl || 0)), rr = hw * (1 + q.wr + (q.fr || 0));
       LX[i] = q.x - dy * l; LY[i] = q.y + dx * l; RX[i] = q.x + dy * rr; RY[i] = q.y - dx * rr;
-      IX[i] = q.x - dy * l * .7; IY[i] = q.y + dx * l * .7; JX[i] = q.x + dy * rr * .78; JY[i] = q.y - dx * rr * .78;
+      IX[i] = q.x - dy * lb * .7; IY[i] = q.y + dx * lb * .7; JX[i] = q.x + dy * rb * .78; JY[i] = q.y - dx * rb * .78;
     }
     c.lineJoin = 'round'; c.lineCap = 'round';
     for (let i = i0; i < end; i += 3) {
@@ -219,11 +222,14 @@
     xS.clearRect(0, 0, W, H); for (const s of stat) drawStat(xS, s, now); statDirty = false;
   }
 
+  /* eigenes Tempo pro Tropfen: gut ein Viertel etwas langsamer, ein Viertel etwas schneller, der Rest wie bisher */
+  const pickSpd = () => { const u = Math.random(); return u < .28 ? rnd(.72, .86) : u < .74 ? rnd(.94, 1.06) : rnd(1.16, 1.32); };
   function newMover(x, y, r, mode) {
     const tr = { pts: [], m: null, r, lf: rnd(15, 22), cut: 0 }, phi = gauss() * .08;
     const m = { x, y, r, mode, t: 0, v: 0, go: true, mul: 1, mulT: 1, nm: 0, j: 1, jv: 1, jt: 0, sh: 0, wob: 0,
       phi, phiT: phi, np: rnd(.5, 1.5), ang: -phi, tail: 0, run: 0, wait: rnd(.6, 2), travel: 0, stay: false, b: null,
-      wl: 0, wr: 0, dk: 0, ed: 0, tr };
+      wl: 0, wr: 0, dk: 0, ed: 0, spd: pickSpd(), bst: 0,
+      ph1: rnd(0, TAU), ph2: rnd(0, TAU), wa1: rnd(.04, .1), wa2: rnd(.04, .1), tr };
     tr.m = m; movers.push(m); trails.push(tr); return m;
   }
   function gone(i) { const m = movers[i]; m.tr.m = null; m.tr.r = m.r; movers.splice(i, 1); }
@@ -281,8 +287,9 @@
       m.mul += (m.mulT - m.mul) * Math.min(1, dt * 1.5);
       m.jt -= dt; if (m.jt <= 0) { m.jv = Math.random() < .2 ? rnd(.25, .55) : rnd(.8, 1.25); m.jt = rnd(.08, .3); }
       m.j += (m.jv - m.j) * Math.min(1, dt * 10);
-      if (m.go && m.run > 1.2 && Math.random() < dt * .22 * (6 * K / m.r) ** 2) m.go = false;   // bleibt hängen, kleine öfter
-      const vt = m.go ? (24 + (m.r / K - 4) * 14) * m.mul * K : 0;
+      m.bst *= Math.exp(-dt * .9);   // Schub nach dem Zusammenfliessen klingt in gut einer Sekunde ab
+      if (m.go && m.run > 1.2 && m.bst < .1 && Math.random() < dt * .22 * (6 * K / m.r) ** 2) m.go = false;   // bleibt hängen, kleine öfter
+      const vt = m.go ? (24 + (m.r / K - 4) * 14) * m.mul * m.spd * (1 + m.bst) * K : 0;
       m.v += (vt - m.v) * Math.min(1, dt * (vt > m.v ? 2.4 : 7));
       if (!m.go && m.v < 1.5) { m.mode = 'pin'; m.v = 0; m.t = 0; m.wait = rnd(.35, 1.5) * 6 * K / m.r; continue; }
       // Richtung: fast gerade nach unten, sanfte Bögen; ab und zu ein kleiner seitlicher Versatz
@@ -302,7 +309,11 @@
           // Breite links und rechts schwankt unabhängig (unregelmässiger Rand); manche Stellen trocknen schneller
           m.wl = clamp(m.wl * .92 + rnd(-.07, .07), -.24, .24); m.wr = clamp(m.wr * .92 + rnd(-.07, .07), -.24, .24);
           m.dk = clamp(m.dk * .9 + rnd(-.08, .08), -.25, .25); m.ed = clamp(m.ed * .9 + rnd(-.15, .15), -.4, .3);
-          p.push({ x: m.x, y: m.y, wl: m.wl, wr: m.wr, k: 1 + m.dk, e: 1 + m.ed, t: now });
+          // feine Wellen (Wellenlänge gut 10 px, Höhe schwankt) und kleine Zacken, links und rechts verschieden
+          m.ph1 += rnd(.9, 1.8); m.ph2 += rnd(.9, 1.8);
+          m.wa1 = clamp(m.wa1 + rnd(-.02, .02), .03, .12); m.wa2 = clamp(m.wa2 + rnd(-.02, .02), .03, .12);
+          const fl = m.wa1 * Math.sin(m.ph1) + rnd(-.07, .07), fr = m.wa2 * Math.sin(m.ph2) + rnd(-.07, .07);
+          p.push({ x: m.x, y: m.y, wl: m.wl, wr: m.wr, fl, fr, k: 1 + m.dk, e: 1 + m.ed, t: now });
         }
         m.r = Math.max(1, m.r - d * .0016);   // ein wenig Wasser bleibt im Film
         m.travel += d;
@@ -319,9 +330,10 @@
       for (let j = stat.length - 1; j >= 0; j--) {
         const s = stat[j]; if (s.src === m) continue;
         if (s.y > m.y - m.r * .5 && Math.hypot(s.x - m.x, s.y - m.y) < m.r * .95 + s.r * .85) {
+          // nur ein Teil des Wassers bleibt im Tropfen (minimal grösser), der Rest geht in den Film; dafür schiesst er los
           const v1 = m.r ** 3, v2 = s.r ** 3;
-          m.sh += (s.x - m.x) * v2 / (v1 + v2); m.r = Math.min(RMAX(), Math.cbrt(v1 + v2));
-          if (v2 > v1 * .08) m.wob = now;
+          m.sh += (s.x - m.x) * v2 / (v1 + v2); m.r = Math.min(RMAX(), Math.cbrt(v1 + v2 * .45));
+          if (v2 > v1 * .08) { m.wob = now; m.bst = Math.min(.55, m.bst + .2 + .5 * v2 / v1); m.go = true; }
           stat.splice(j, 1); statDirty = true;
         }
       }
