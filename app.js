@@ -55,6 +55,9 @@ const pad=n=>String(n).padStart(2,'0');
 const iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const parseD=s=>{const p=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');return p?new Date(+p[1],+p[2]-1,+p[3]):null};
 const dLong=s=>{const d=parseD(s);return d?`${WD[d.getDay()]}, ${d.getDate()}. ${MO[d.getMonth()]} ${d.getFullYear()}`:'Ohne Datum'};
+/* Tagesüberschrift in der Liste: Wochentag ausgeschrieben, z. B. "Donnerstag, 10. Dezember 2026" */
+const WDL=['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
+const dFull=s=>{const d=parseD(s);return d?`${WDL[d.getDay()]}, ${d.getDate()}. ${MO[d.getMonth()]} ${d.getFullYear()}`:'Ohne Datum'};
 const dShort=s=>{const d=parseD(s);return d?`${pad(d.getDate())}.${pad(d.getMonth()+1)}.${d.getFullYear()}`:''};
 const nowHM=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())};
 const mins=t=>{const m=/^(\d{1,2}):(\d{2})/.exec(t||'');return m?(+m[1])*60+(+m[2]):null};
@@ -407,11 +410,11 @@ const grp=l=>{const g=[];for(const o of l){const x=g[g.length-1];if(x&&x.d===o.d
 /* Version 23: kein "überfällig" mehr – ein Tag, an dem alle Einsätze abgeschlossen sind, heisst "erledigt".
    "Verlauf": alle Einsätze in einer Liste nach Datum (ältere oben); beim Öffnen steht heute oben, ältere sieht man durch Hochscrollen. */
 const done=o=>o.status==='abgeschlossen';
-const gHtml=gs=>gs.map(g=>{const ok=g.l.every(done);return`<div class="grp${ok?' ok':''}" data-d="${esc(g.d||'')}">${g.d===today?'Heute · ':''}${esc(g.d?dLong(g.d):'Ohne Datum')}${ok?' · <span class="gok">✓ erledigt</span>':''}</div>${g.l.map(card).join('')}`}).join('');
+const gHtml=gs=>gs.map(g=>{const ok=g.l.every(done);return`<div class="grp${ok?' ok':''}" data-d="${esc(g.d||'')}">${g.d===today?'Heute · ':''}${esc(g.d?dFull(g.d):'Ohne Datum')}${ok?' · <span class="gok">✓ erledigt</span>':''}</div>${g.l.map(card).join('')}`}).join('');
 /* Verlauf: zwischen den vergangenen und den heutigen/kommenden Einsätzen ein Hinweis "▲ Frühere Einsätze" (Tippen = ganz nach oben) */
 const gs=grp(list.slice().sort(asc)),past=L.ui.day?[]:gs.filter(g=>g.d&&g.d<today),rest=gs.slice(past.length),nPast=past.reduce((a,g)=>a+g.l.length,0);
 const body=gHtml(past)+(past.length&&rest.length?`<button class="older" data-act="olderUp">▲ ${nPast} frühere${nPast===1?'r Einsatz':' Einsätze'} – nach oben scrollen</button>`:'')+gHtml(rest);
-const dayLbl=L.ui.day?(L.ui.day===today?'Heute, ':'')+dLong(L.ui.day):'Alle Einsätze';
+const dayLbl=L.ui.day?(L.ui.day===today?'Heute, ':'')+dFull(L.ui.day):'Alle Einsätze';
 $('#main').innerHTML=`<div id="banner">${bannerHtml()}</div>
 <div class="tools"><label class="search" aria-label="Suchen">${IC.search}<input id="q" type="search" placeholder="Name, Ort, Nummer, Modell…" value="${esc(L.ui.q||'')}"></label></div>
 ${list.length?body:`<div class="empty">${Object.keys(L.orders).length?'Keine Einsätze für diese Auswahl.':'Noch keine Einsätze. Neue Einsätze kommen vom PC über OneDrive.'}</div>`}
@@ -952,7 +955,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=25;
+const APPV=26;
 /* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung) */
 try{const pv=+localStorage.getItem('rapport-ac-appv')||0;if(pv<APPV&&(pv||(navigator.serviceWorker&&navigator.serviceWorker.controller)))setTimeout(()=>toast('App aktualisiert – Version '+APPV),700);localStorage.setItem('rapport-ac-appv',String(APPV))}catch(e){}
 if('serviceWorker' in navigator&&location.protocol==='https:'){
