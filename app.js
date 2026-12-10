@@ -72,7 +72,7 @@ const full=o=>clean(`${o.kunde.vorname} ${o.kunde.name}`);
 const nameVn=o=>clean(`${o.kunde.name} ${o.kunde.vorname}`)||'Ohne Namen';
 /* Kundenordner wie bisher in OneDrive: "Name Vorname, Strasse Nr, PLZ Ort" */
 const folderName=o=>{const k=o.kunde;return[clean(`${k.name} ${k.vorname}`),clean(k.strasse),clean(`${k.plz} ${k.ort}`)].filter(Boolean).join(', ').replace(/[. ]+$/,'')||'Ohne Namen'};
-const sfx=o=>(o.art==='Abholung'?' Abholung':'')+(o.teil?' '+o.teil:'');   // Abholung, Montage und eigene Rapporte pro Dusche dürfen sich nicht überschreiben
+const sfx=o=>(o.art==='Abholung'?' Abholung'+(n=>n>1?' '+n:'')(abhNr(o)):'')+(o.teil?' '+o.teil:'');   // Abholung, Montage und eigene Rapporte pro Dusche dürfen sich nicht überschreiben
 const pdfName=o=>`Rapport ${o.datum||iso(new Date())} ${nameVn(o)}${sfx(o)}.pdf`;
 const stable=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.keys(x).sort().reduce((a,k2)=>(a[k2]=x[k2],a),{}):x);
 const short=a=>(ARTEN.find(x=>x[0]===a)||[a,a||'–'])[1];
@@ -339,7 +339,17 @@ outBusy=false;await refreshOutSum();if(view==='list')softRender()}
 const ABH_DIR='Abgeholte Ware';
 const isBaumarkt=o=>/hornbach|\bobi\b/i.test([o.abhol.name,o.abhol.strasse,o.materialort].join(' '));
 const abhDir=()=>L.cfg.kundenPfad.replace(/\/+$/,'')+'/'+ABH_DIR;
-function lagerOrdner(o){if(o.art!=='Abholung'||isBaumarkt(o)||o.ordnerWahl||o.ordner===abhDir())return false;o.ordner=abhDir();o.ordnerNeu=false;return true}
+function lagerOrdner(o){if(o.art!=='Abholung'||isBaumarkt(o)||o.ordnerWahl||o.ordner===abhDir())return false;if(o.ordner&&!o.ordnerNeu&&!o.kOrdner)o.kOrdner=o.ordner;o.ordner=abhDir();o.ordnerNeu=false;return true}
+/* Version 50: Ablage (o.ordner) und Kundenordner zum Nachschlagen getrennt. Liegt eine Abholung in «Abgeholte Ware», werden Auftrags-PDF,
+   Kundenordner (History) und OneDrive-Fotos im Ordner des Kunden gesucht: o.kOrdner, sonst der Ordner des Auftrags mit gleicher Nr. */
+const kOrd=o=>{if(o.art!=='Abholung'||o.ordner!==abhDir())return o.ordner||'';if(o.kOrdner)return o.kOrdner;
+const f=o.nr&&Object.values(L.orders).find(x=>x.id!==o.id&&x.art!=='Abholung'&&x.nr===o.nr&&x.ordner);return f?f.ordner:o.ordner};
+/* Im gemeinsamen Ordner darf kein Rapport einen anderen überschreiben: zweite Abholung mit gleichem Tag und Namen → « 2» im Dateinamen.
+   Die Nummer wird beim ersten Ablegen fest beim Auftrag gespeichert (o.pdfNr), damit sie sich später nicht verschiebt. */
+function abhNr(o){if(o.art!=='Abholung'||o.ordner!==abhDir())return 1;if(o.pdfNr)return o.pdfNr;const k=x=>(x.datum||'')+'|'+nameVn(x),used=new Set();
+for(const x of Object.values(L.orders))if(x.id!==o.id&&x.art==='Abholung'&&x.ordner===o.ordner&&k(x)===k(o))used.add(x.pdfNr||(x.status==='abgeschlossen'?1:0));
+let n=1;while(used.has(n))n++;return n}
+const fixNr=o=>{if(o.art==='Abholung'&&o.ordner===abhDir()&&!o.pdfNr)o.pdfNr=abhNr(o)};
 async function ensureOrdner(o){if(lagerOrdner(o))save(o);if(o.ordner)return true;const s=auth==='ok'&&online()?await suggestFolder(o).catch(()=>null):null;
 if(s&&s.many){await new Promise(res=>pickFolder(o,res));if(!o.ordner){toast('Kein Ordner gewählt');return false}}
 else o.ordner=(s&&s.path)||L.cfg.kundenPfad+'/'+folderName(o);return true}
@@ -350,14 +360,14 @@ const fType=f=>f.vid?f.mime||'video/quicktime':'image/jpeg';
 const nVid=o=>o.fotos.filter(f=>f.vid).length;
 const fotoUp=(o,f,nm)=>!!f.od||(!!o.ordner&&f.up===o.ordner+'/'+nm[f.id]);
 /* Fotos sofort in den Kundenordner hochladen (ohne Abschliessen) */
-async function upFotos(o){if(!o.fotos.length)return;if(!await ensureOrdner(o))return;save(o);
+async function upFotos(o){if(!o.fotos.length)return;if(!await ensureOrdner(o))return;fixNr(o);save(o);
 const nm=fotoNames(o),t=Date.now();let n=0;
 for(const f of o.fotos){if(fotoUp(o,f,nm))continue;const b=await fotoBlob(f);if(!b)continue;
 await outAdd({key:o.id+'|'+f.id,oid:o.id,t:t+n,path:o.ordner+'/'+nm[f.id],blob:b,type:fType(f),label:nm[f.id],foto:f.id});n++}
 await refreshOutSum();if(!n){toast('Alles ist schon in OneDrive');render();return}
 toast(auth!=='ok'?'Wird nach der Microsoft-Anmeldung hochgeladen':!online()?'Wird hochgeladen, sobald Internet da ist':n===1?'Wird hochgeladen…':n+' Dateien werden hochgeladen…');render();processOutbox()}
 async function ablegen(o,pdfBlob){
-if(!await ensureOrdner(o))return toast('Ablage später im Reiter Rapport');
+if(!await ensureOrdner(o))return toast('Ablage später im Reiter Rapport');fixNr(o);
 const all=await idb.all('out');for(const[k,v]of all)if(v.oid===o.id)await idb.del(k,'out');
 const t=Date.now();let n=0;
 await outAdd({key:o.id+'|pdf',oid:o.id,t:t,path:o.ordner+'/'+pdfName(o),blob:pdfBlob,type:'application/pdf',label:pdfName(o),ab:1});n++;
@@ -391,7 +401,7 @@ document.querySelectorAll('video[data-video]').forEach(async v=>{const id=v.data
    z. B. mit dem Handy gemacht und in den Kundenordner geladen. Gesucht wird im Kundenordner samt Unterordnern;
    liegt der Einsatz in einem Unterordner wie "Montage" oder "Service", wird der ganze Kundenordner darüber durchsucht. */
 const IMG=/\.(jpe?g|png|heic|heif|webp)$/i,SUBF=/^(montage|service|ausmass|aufmass|abholung|demontage|lieferung|bringen)$/i;
-const odRoot=o=>{const p=String(o.ordner||'').split('/').filter(Boolean);return p.length>2&&SUBF.test(p[p.length-1])?p.slice(0,-1).join('/'):p.join('/')};
+const odRoot=o=>{const p=String(kOrd(o)||'').split('/').filter(Boolean);return p.length>2&&SUBF.test(p[p.length-1])?p.slice(0,-1).join('/'):p.join('/')};
 let odSt=null;
 async function odKids(p){let u=pathUrl(p,'/children?$top=200&$expand=thumbnails');const out=[];
 while(u){const r=await gfetch(u);if(r.status===404)return null;if(!r.ok)throw{code:'graph',status:r.status};const j=await r.json();out.push(...j.value);u=j['@odata.nextLink']||null}return out}
@@ -405,7 +415,7 @@ const odVisible=()=>$('#ov').classList.contains('on')&&!!$('#odm');
 async function odOpen(o,typ){
 if(auth!=='ok'){toast('Bitte zuerst oben rechts bei Microsoft anmelden');return}
 if(!online()){toast('Fotos aus OneDrive gibt es nur mit Empfang');return}
-if(!o.ordner){toast('Kein Kundenordner hinterlegt – im Reiter History «Ordner ändern»');return}
+if(!kOrd(o)){toast('Kein Kundenordner hinterlegt – im Reiter History «Ordner ändern»');return}
 const s=odSt={oid:o.id,busy:true,sel:new Set(),typ:typ==='nachher'?'nachher':'vorher',items:[],root:odRoot(o)};odDraw();
 try{Object.assign(s,await odScan(o),{busy:false})}
 catch(e){s.busy=false;s.err=e&&e.code==='net'?'OneDrive ist gerade nicht erreichbar.':e&&e.code==='login'?'Bitte neu anmelden.':'Der Kundenordner konnte nicht gelesen werden.'}
@@ -562,7 +572,7 @@ return`<h2>Frühere Einsätze bei diesem Kunden</h2>${same.length?`<div class="h
 <h2>Kundenordner in OneDrive</h2><div id="akten">${aktenHtml(o)}</div>`}
 function aktenHtml(o){if(auth!=='ok')return'<p class="mut">Sichtbar, sobald Sie mit Microsoft angemeldet sind.</p>';
 if(!online())return'<p class="mut">Offline – der Kundenordner ist nur mit Internet sichtbar.</p>';
-const a=akten[o.id];if(!a||(a.path&&o.ordner&&a.path!==o.ordner)){loadAkten(o);return'<p class="mut">Kundenordner wird gelesen…</p>'}
+const a=akten[o.id];if(!a||(a.path&&kOrd(o)&&a.path!==kOrd(o))){loadAkten(o);return'<p class="mut">Kundenordner wird gelesen…</p>'}
 if(a.busy)return'<p class="mut">Kundenordner wird gelesen…</p>';
 if(a.err)return`<p class="mut">${esc(a.err)}</p><button class="btn plain" data-act="aktenReload">Nochmals versuchen</button>`;
 if(a.many)return`<p class="mut">Es gibt mehrere passende Kundenordner.</p><button class="btn plain" data-act="pickFolder">Ordner wählen</button>`;
@@ -571,7 +581,7 @@ const it=a.items.slice().sort((x,y)=>(!!y.folder-!!x.folder)||String(y.lastModif
 return`<div class="folder"><code>${esc(a.path.split('/').slice(-2).join(' / '))}</code>${a.url?`<a class="btn plain" href="${esc(a.url)}" target="_blank" rel="noopener">In OneDrive öffnen</a>`:''}<button class="btn plain" data-act="pickFolder">Ordner ändern</button></div>
 ${it.length?`<div class="files">${it.slice(0,80).map(f=>`<a class="fl" href="${esc(f.webUrl)}" target="_blank" rel="noopener"><span class="ft">${f.folder?'Ordner':esc(ext(f.name))}</span><span class="fn">${esc(f.name)}</span><small>${f.lastModifiedDateTime?esc(dShort(iso(new Date(f.lastModifiedDateTime)))):''}</small></a>`).join('')}</div>${it.length>80?`<p class="note">und ${it.length-80} weitere – in OneDrive öffnen.</p>`:''}`:'<p class="mut">Der Ordner ist leer.</p>'}`}
 async function loadAkten(o){const id=o.id;if(akten[id]&&akten[id].busy)return;akten[id]={busy:true};let res=null;
-try{let p=o.ordner;
+try{let p=kOrd(o);
 if(!p){const s=await suggestFolder(o);if(s.many)res={many:true};else p=s.path}
 if(!res){const r=await gfetch(pathUrl(p));if(r.status===404)res={neu:true,path:p};else if(!r.ok)throw{code:'graph',status:r.status};
 else{const item=await r.json();res={path:p,url:item.webUrl||'',items:(await listChildren(p))||[]}}}}
@@ -582,7 +592,7 @@ akten[id]=res;const el=$('#akten');if(el&&curId===id&&tab==='verlauf')el.innerHT
    damit es auch im Keller ohne Empfang geöffnet werden kann. */
 const isAuftragPdf=(o,n)=>/\.pdf$/i.test(n)&&!/^rapport/i.test(n)&&(/^auftrag/i.test(n)||[o.nr,o.abnr,o.vgnr,o.auftragsnr].some(x=>x&&String(x).trim().length>=4&&n.includes(String(x).trim())));
 const apdfBusy={};
-async function loadAuftragPdf(o){const id=o.id,p=o.ordner;if(!p||auth!=='ok'||!online()||apdfBusy[id])return;apdfBusy[id]=1;
+async function loadAuftragPdf(o){const id=o.id,p=kOrd(o);if(!p||auth!=='ok'||!online()||apdfBusy[id])return;apdfBusy[id]=1;
 try{const items=(await listChildren(p))||[];const old=(L.apdf||{})[id]||[],list=[];
 for(const f of items.filter(f=>f.file&&isAuftragPdf(o,f.name)).slice(0,4)){const key='apdf:'+f.id,was=old.find(x=>x.key===key);
 if(!was||was.mod!==f.lastModifiedDateTime||!(await idb.get(key))){const dl=f['@microsoft.graph.downloadUrl'];if(dl){try{const r=await fetch(dl);if(r.ok)await idb.put(key,await r.blob())}catch(e){}}}
@@ -591,12 +601,12 @@ for(const x of old)if(!list.some(y=>y.key===x.key))idb.del(x.key);
 L.apdf=L.apdf||{};L.apdf[id]=list;L.apdfT=L.apdfT||{};L.apdfT[id]=Date.now();persist()}catch(e){}
 delete apdfBusy[id];const el=$('#apdf');if(el&&curId===id&&view==='order'&&tab==='einsatz')el.innerHTML=apdfHtml(o)}
 /* nach dem Abgleich: PDFs aller offenen Einsätze vorsorglich aufs iPad holen (höchstens alle 6 Stunden je Einsatz) */
-async function prefetchPdfs(){for(const o of Object.values(L.orders)){if(o.status==='abgeschlossen'||!o.ordner)continue;
+async function prefetchPdfs(){for(const o of Object.values(L.orders)){if(o.status==='abgeschlossen'||!kOrd(o))continue;
 if(Date.now()-((L.apdfT||{})[o.id]||0)<6*3600e3)continue;if(!online()||auth!=='ok')return;await loadAuftragPdf(o)}}
 function apdfHtml(o){const l=(L.apdf||{})[o.id]||[],t=(L.apdfT||{})[o.id]||0;
-if(o.ordner&&auth==='ok'&&online()&&Date.now()-t>10*60e3)setTimeout(()=>loadAuftragPdf(o),0);   // im Hintergrund auffrischen
+if(kOrd(o)&&auth==='ok'&&online()&&Date.now()-t>10*60e3)setTimeout(()=>loadAuftragPdf(o),0);   // im Hintergrund auffrischen
 if(l.length)return`<div class="files">${l.map((f,i)=>`<button class="fl" data-act="apdf" data-v="${i}"><span class="ft pdf">PDF</span><span class="fn">${esc(f.name)}</span></button>`).join('')}</div>`;
-if(!o.ordner)return'<p class="mut">Kein Kundenordner hinterlegt.</p>';
+if(!kOrd(o))return'<p class="mut">Kein Kundenordner hinterlegt.</p>';
 if(!t)return`<p class="mut">${auth==='ok'&&online()?'Auftrag wird im Kundenordner gesucht…':'Wird geladen, sobald Empfang da ist.'}</p>`;
 return'<p class="mut">Kein Auftrags-PDF im Kundenordner gefunden.</p>'}
 let apdfUrl=null;
@@ -923,7 +933,7 @@ case'sharePdf':sharePdf(o);break;
 case'shareNow':close();shareNow(false);break;
 case'pickFolder':pickFolder(o);break;
 case'pickSub':{const p=v;try{const ch=await listChildren(p);pickOpen[p]=(ch||[]).filter(x=>x.folder).map(x=>x.name)}catch(_){pickOpen[p]=[]}pickDraw&&pickDraw();break}
-case'pickSet':{o.ordner=v;o.ordnerNeu=false;o.ordnerWahl=true;delete akten[o.id];save(o);const d=pickDone;pickDone=null;close();render();d&&d();break}
+case'pickSet':{o.ordner=v;o.ordnerNeu=false;o.ordnerWahl=true;delete o.kOrdner;delete akten[o.id];save(o);const d=pickDone;pickDone=null;close();render();d&&d();break}
 case'pickCancel':{const d=pickDone;pickDone=null;close();d&&d();break}
 case'settings':settings();break;
 case'saveSettings':{for(const k of['name','adresse','tel','email','web','techniker'])L.firma[k]=$('#fi-'+k).value.trim();
@@ -1119,7 +1129,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=49;
+const APPV=50;
 /* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung);
    nach dem Knopf «Aktualisieren» melden, dass neu geladen wurde */
 try{const pv=+localStorage.getItem('rapport-ac-appv')||0,rf=sessionStorage.getItem('rapport-ac-refresh');sessionStorage.removeItem('rapport-ac-refresh');
@@ -1148,5 +1158,5 @@ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadSW||newV
 navigator.serviceWorker.register('sw.js').then(reg=>{swReg=reg;
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reg.update().catch(()=>{});tryReload()});
 setInterval(()=>{reg.update().catch(()=>{});tryReload()},5*60e3)}).catch(()=>{})}
-window.rapportDebug={L:()=>L,fill:()=>cntFill(),ki:id=>kiTxt(L.orders[id]),makePdf:id=>makePdf(L.orders[id]),send:()=>sendSt,mailto:url=>sendSt&&mailtoUrl(sendSt,url),sig:()=>mailSig(),inject:o=>{const n=norm(o,o.id);L.orders[n.id]=n;persist();render()},folderName:id=>folderName(L.orders[id]),match:(id,list)=>matchKunden(L.orders[id],list),put:(p,b,t)=>putFile(p,b,t),del:p=>gfetch(pathUrl(p),{method:'DELETE'}).then(r=>r.status),g:(u,opt)=>gfetch(u,opt),path:pathUrl,list:p=>listChildren(p),odScan:id=>odScan(L.orders[id]),odShow:(id,items)=>{odSt={oid:id,busy:false,sel:new Set(),typ:'vorher',items,root:odRoot(L.orders[id])};odDraw()}};
+window.rapportDebug={L:()=>L,fill:()=>cntFill(),kOrd:o=>kOrd(o),pdfName:o=>pdfName(o),ki:id=>kiTxt(L.orders[id]),makePdf:id=>makePdf(L.orders[id]),send:()=>sendSt,mailto:url=>sendSt&&mailtoUrl(sendSt,url),sig:()=>mailSig(),inject:o=>{const n=norm(o,o.id);L.orders[n.id]=n;persist();render()},folderName:id=>folderName(L.orders[id]),match:(id,list)=>matchKunden(L.orders[id],list),put:(p,b,t)=>putFile(p,b,t),del:p=>gfetch(pathUrl(p),{method:'DELETE'}).then(r=>r.status),g:(u,opt)=>gfetch(u,opt),path:pathUrl,list:p=>listChildren(p),odScan:id=>odScan(L.orders[id]),odShow:(id,items)=>{odSt={oid:id,busy:false,sel:new Set(),typ:'vorher',items,root:odRoot(L.orders[id])};odDraw()}};
 }

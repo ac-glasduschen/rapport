@@ -53,8 +53,9 @@
    Version 47: Kartons/Pakete werden fest in den Folgeauftrag (gleiche Nummer) geschrieben, nach jedem Abgleich – nicht nur grau angezeigt.
    Version 48: lose Gläser als dritter Zähler (Kartons · lose Gläser · Pakete); Sammel-Abholung mit eigener Nummer, Total klar als «alle Kunden»;
    Abholung eines Auftrags auch über die Ladeliste gefunden; Suche findet Kunden in der Ladeliste; Abspiel-Zeichen auf Videos wieder sichtbar.
-   Version 49: Abholungen ausser Hornbach/OBI (z. B. eigenes Lager bei Steiner) werden im Ordner «Abgeholte Ware» abgelegt. */
-const VERSION = 'rapport-ac-49';
+   Version 49: Abholungen ausser Hornbach/OBI (z. B. eigenes Lager bei Steiner) werden im Ordner «Abgeholte Ware» abgelegt.
+   Version 50: Auftrags-PDF/Kundenordner/Fotos einer Lager-Abholung kommen wieder aus dem Kundenordner (kOrdner); gleiche Dateinamen im gemeinsamen Ordner bekommen « 2». */
+const VERSION = 'rapport-ac-50';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg', './apple-maps.svg',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js', './drops.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
