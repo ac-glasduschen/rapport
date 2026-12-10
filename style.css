@@ -189,6 +189,19 @@ fieldset:disabled{opacity:.75}
 .kart input::-webkit-outer-spin-button,.kart input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .kv .kart .kl,.kart .kl{color:var(--ink);font-weight:600;margin-left:2px}
 .lnk{background:none;border:0;padding:0;margin-left:6px;font:inherit;font-weight:600;color:var(--wine2);text-decoration:underline;cursor:pointer}
+/* Sammel-Abholung: Ladeliste pro Kunde/Objekt mit kleinen Zählern für Kartons und Pakete */
+.lad{margin-top:12px;border-top:1px solid var(--line)}
+.ladr{display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px;padding:12px 0;border-bottom:1px solid var(--line)}
+.ladt{flex:1 1 320px;min-width:0;line-height:1.5}
+.ladt input{width:100%}
+.ladc{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px}
+.ladr.tot{border-bottom:0;padding-bottom:4px}
+.kart.sm{gap:4px}
+.kart.sm .btn{min-width:36px;min-height:36px;font-size:20px}
+.kart.sm input{width:48px;min-height:36px;font-size:16px;padding:4px 2px}
+.kart.sm .kl{font-size:14px;font-weight:600}
+.ladx{min-height:36px;padding:0 8px}
+.lad>.btn{margin-top:10px}
 .navs{display:flex;gap:8px;flex:none}
 .kv a.nav{display:block;flex:none;width:44px;height:44px;border-radius:11px;box-shadow:0 2px 6px rgba(14,95,134,.22)}
 .kv a.nav img{display:block;width:100%;height:100%}
