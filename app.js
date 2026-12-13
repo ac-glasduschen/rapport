@@ -401,7 +401,16 @@ if(s&&s.many){await new Promise(res=>pickFolder(o,res));if(!o.ordner){toast('Kei
 else o.ordner=(s&&s.path)||L.cfg.kundenPfad+'/'+folderName(o);return true}
 /* Dateinamen: "2026-12-04 Rudin Jens vorher 1.jpg", Videos "2026-12-04 Rudin Jens nachher video 1.mov" */
 /* Fotos aus dem Kundenordner (f.od) liegen schon in OneDrive: sie werden nicht nochmals hochgeladen und nicht mitgezählt */
-function fotoNames(o){const cnt={},m={};for(const f of o.fotos){if(f.od)continue;const k=f.typ+(f.vid?' video':'');cnt[k]=(cnt[k]||0)+1;m[f.id]=`${o.datum} ${nameVn(o)}${sfx(o)} ${k} ${cnt[k]}.${f.vid?f.ext||'mov':'jpg'}`}return m}
+/* Version 52: Fotos pro Dusche. Bei mehreren Duschen im gleichen Rapport gehört jedes neue Foto zu einer Dusche (f.du: 0 = Dusche 1, 1… = o.duschen[]).
+   Es bekommt den Namen der Dusche in den Dateinamen und kommt in den Unterordner mit diesem Namen, z. B.
+   «Whg 4.3, DG Lx/2026-12-11 Steiner Homedesign AG Whg 4.3, DG Lx vorher 1.jpg». Ältere Fotos ohne f.du heissen und liegen wie bisher. */
+const multiDu=o=>o.duschen.length>0;
+const duIdx=o=>multiDu(o)?Math.min(duSel[o.id]||0,o.duschen.length):0;
+const fDu=(o,f)=>Math.min(f.du||0,o.duschen.length);
+const duNm=(o,j)=>{const d=duList(o)[j];return d?(String(d.name||'').trim()||'Dusche '+d.nr):''};
+const safeNm=s=>String(s).replace(/[\\/:*?"<>|#%]+/g,' ').replace(/\s+/g,' ').trim().replace(/[. ]+$/,'');
+function fotoNames(o){const cnt={},m={};for(const f of o.fotos){if(f.od)continue;const du=f.du!=null&&multiDu(o)?safeNm(duNm(o,fDu(o,f))):'';
+const k=f.typ+(f.vid?' video':''),ck=du+'|'+k;cnt[ck]=(cnt[ck]||0)+1;m[f.id]=`${du?du+'/':''}${o.datum} ${nameVn(o)}${sfx(o)}${du?' '+du:''} ${k} ${cnt[ck]}.${f.vid?f.ext||'mov':'jpg'}`}return m}
 const fType=f=>f.vid?f.mime||'video/quicktime':'image/jpeg';
 const nVid=o=>o.fotos.filter(f=>f.vid).length;
 const fotoUp=(o,f,nm)=>!!f.od||(!!o.ordner&&f.up===o.ordner+'/'+nm[f.id]);
@@ -436,7 +445,7 @@ const vidExt=f=>{const m=/\.([a-z0-9]{2,4})$/i.exec(f.name||'');return m?m[1].to
 async function addPhotos(files){const o=cur();if(!o)return;let n=0,nv=0;
 for(const file of files){const vid=isVid(file);try{const id=(vid?'v':'f')+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const blob=vid?file:await shrink(file);await idb.put(id,blob);urls[id]=URL.createObjectURL(blob);
-o.fotos.push(Object.assign({id,typ:L.ui.fotoTyp,t:new Date().toISOString()},vid?{vid:1,ext:vidExt(file),mime:file.type||'video/quicktime',mb:Math.round(file.size/1e5)/10}:{}));vid?nv++:n++;save(o);render()}
+o.fotos.push(Object.assign({id,typ:L.ui.fotoTyp,t:new Date().toISOString()},multiDu(o)?{du:duIdx(o)}:{},vid?{vid:1,ext:vidExt(file),mime:file.type||'video/quicktime',mb:Math.round(file.size/1e5)/10}:{}));vid?nv++:n++;save(o);render()}
 catch(e){toast(vid?'Video konnte nicht gespeichert werden (Speicher voll?)':'Foto konnte nicht gelesen werden')}}
 if(n||nv)toast([n?(n===1?'1 Foto':n+' Fotos'):'',nv?(nv===1?'1 Video':nv+' Videos'):''].filter(Boolean).join(' und ')+' hinzugefügt')}
 function fillImgs(){document.querySelectorAll('img[data-foto]').forEach(async im=>{const id=im.dataset.foto;if(urls[id]){im.src=urls[id];return}
@@ -486,7 +495,7 @@ async function odTake(){const s=odSt,o=s&&L.orders[s.oid];if(!o||!s.sel.size)ret
 const pick=[...s.sel].sort((a,b)=>a-b).map(i=>s.items[i]),b=$('#odTake');if(b)b.disabled=true;let n=0,bad=0;
 for(const it of pick){if(b)b.textContent=`Wird geladen… ${n+bad+1} von ${pick.length}`;
 try{const blob=await odBlob(it);const id='f'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-await idb.put(id,blob);urls[id]=URL.createObjectURL(blob);o.fotos.push({id,typ:s.typ,t:new Date().toISOString(),od:it.id,odName:it.name});n++;save(o)}catch(e){bad++}}
+await idb.put(id,blob);urls[id]=URL.createObjectURL(blob);o.fotos.push(Object.assign({id,typ:s.typ,t:new Date().toISOString(),od:it.id,odName:it.name},multiDu(o)?{du:duIdx(o)}:{}));n++;save(o)}catch(e){bad++}}
 L.ui.fotoTyp=s.typ;odSt=null;close();render();
 toast(n?`${n===1?'1 Foto':n+' Fotos'} aus OneDrive übernommen`+(bad?` – ${bad} ging nicht`:''):'Die Fotos konnten nicht geladen werden')}
 
@@ -740,8 +749,9 @@ return`<div class="dcard">${tabs}<div class="dpanel">${head}<div class="dbody">
 <div class="intern"><h2>Bemerkung – intern</h2><p class="note" style="margin:0 0 8px">Erscheint nicht im Rapport für den Kunden.</p><textarea data-f="bemerkung" placeholder="z. B. Wand nicht im Lot, Nachbestellung nötig…">${esc(o.bemerkung)}</textarea></div>
 <datalist id="einhL">${EINH.map(x=>`<option value="${x}"></option>`).join('')}</datalist>`}
 /* Fotos: zwei Felder nebeneinander – links Vorher, rechts Nachher – je mit Kamera und Galerie */
-function tabFotos(o){const nm=fotoNames(o),wait=new Set(outSum[o.id]||[]);
-const col=t=>{const lbl=t==='vorher'?'Vorher':'Nachher',fs=o.fotos.map((f,i)=>[f,i]).filter(([f])=>f.typ===t);
+/* Version 52: bei mehreren Duschen oben Karteikarten (gleiche Auswahl wie im Reiter Arbeiten); gezeigt und aufgenommen wird für die gewählte Dusche */
+function tabFotos(o){const nm=fotoNames(o),wait=new Set(outSum[o.id]||[]),multi=multiDu(o),di=duIdx(o),mine=f=>!multi||fDu(o,f)===di;
+const col=t=>{const lbl=t==='vorher'?'Vorher':'Nachher',fs=o.fotos.map((f,i)=>[f,i]).filter(([f])=>f.typ===t&&mine(f));
 const nf=fs.filter(([f])=>!f.vid).length,nv=fs.length-nf;
 const tile=(f,i)=>f.vid?`<div class="ph vid"><button class="vplay" data-act="playVid" data-v="${esc(f.id)}" aria-label="${lbl}-Video abspielen"><video data-video="${esc(f.id)}" muted playsinline preload="metadata"></video>${IC.vplay}<span class="vmiss">Video nur auf dem Aufnahme-Gerät</span></button><span class="vtag">${IC.vid} Video${f.mb?' · '+f.mb+' MB':''}</span>`
 :`<div class="ph"><img data-foto="${esc(f.id)}" alt="${lbl}-Foto">`;
@@ -749,7 +759,10 @@ return`<section class="fcol"><div class="fhead"><h3>${lbl}</h3><span class="mut"
 <div class="fbtn"><button class="btn" data-act="cam" data-v="${t}">${IC.cam} Foto aufnehmen</button><button class="btn" data-act="vid" data-v="${t}">${IC.vid} Video aufnehmen</button><button class="btn ghost" data-act="gal" data-v="${t}">${IC.gal} Galerie</button><button class="btn ghost" data-act="odFotos" data-v="${t}">${IC.od} OneDrive</button></div>
 ${fs.length?`<div class="photos">${fs.map(([f,i])=>`${tile(f,i)}${fotoUp(o,f,nm)?'<span class="okb">✓ OneDrive</span>':wait.has(nm[f.id])?'<span class="okb w">wird hochgeladen</span>':''}<button class="del" data-act="delFoto" data-v="${i}" aria-label="${f.vid?'Video':'Foto'} löschen">${IC.x}</button></div>`).join('')}</div>`:''}</section>`};
 const todo=o.fotos.filter(f=>!fotoUp(o,f,nm)).length;
-return`<h2>Fotos und Videos</h2><div class="fcols">${col('vorher')}${col('nachher')}</div>
+const cols=`<div class="fcols">${col('vorher')}${col('nachher')}</div>`;
+const dtabs=multi?`<div class="dtabs">${duList(o).map((d,j)=>{const k=o.fotos.filter(f=>fDu(o,f)===j).length;
+return`<button class="dtab" data-act="duSel" data-v="${j}" aria-pressed="${j===di}">${dLbl(d.label)}${k?` <span class="fcnt">(${k})</span>`:''}</button>`}).join('')}</div>`:'';
+return`<h2>Fotos und Videos</h2>${multi?`<div class="dcard fdu">${dtabs}<div class="dpanel"><p class="note fdunote">Fotos für <b>${esc(duNm(o,di))}</b> – sie kommen im Kundenordner in den Ordner «${esc(safeNm(duNm(o,di)))}».</p>${cols}</div></div>`:cols}
 ${o.fotos.length?`<div class="row" style="margin-top:18px"><button class="btn" data-act="upFotos" ${todo?'':'disabled'}>${IC.up} ${todo?'Jetzt in OneDrive hochladen':'Alles ist in OneDrive'}</button>${o.ordner?`<span class="mut">${esc(o.ordner.split('/').slice(-2).join(' / '))}</span>`:''}</div>`:''}`}
 /* Weitere Dusche: im gleichen Rapport oder als eigener Einsatz mit eigenem Rapport */
 function duAddModal(){modal(`<h2>Weitere Dusche</h2><p class="mut" style="margin-top:0">Wie soll die weitere Dusche rapportiert werden?</p>
@@ -963,7 +976,8 @@ case'duSel':duSel[o.id]=+v;render();break;
 case'duAdd':duAddModal();break;
 case'duNew':if(v==='gleich'){o.duschen.push(duBlank());duSel[o.id]=o.duschen.length;save(o);renumFam(L.orders[o.teilVon||o.id]);close();render();toast('Dusche '+duList(o).slice(-1)[0].nr+' hinzugefügt')}
 else{close();const n=duCopy(o);curId=n.id;tab='arbeiten';edit=false;render();scrollTo(0,0);toast(`Eigener Einsatz für ${n.teil} angelegt`)}break;
-case'duDel':{const j=+v;ask(`Dusche ${duList(o)[j].nr} entfernen?`,'Lösung, Tätigkeiten, Material und Dienstleistungen dieser Dusche werden gelöscht.','Entfernen',()=>{o.duschen.splice(j-1,1);duSel[o.id]=0;save(o);renumFam(L.orders[o.teilVon||o.id]);render()});break}
+case'duDel':{const j=+v;ask(`Dusche ${duList(o)[j].nr} entfernen?`,'Lösung, Tätigkeiten, Material und Dienstleistungen dieser Dusche werden gelöscht.'+(o.fotos.some(f=>f.du===j)?' Ihre Fotos kommen zu Dusche '+duList(o)[0].nr+'.':''),'Entfernen',()=>{o.duschen.splice(j-1,1);
+for(const f of o.fotos)if(f.du!=null){if(f.du===j)f.du=0;else if(f.du>j)f.du--;if(!o.duschen.length)delete f.du}   /* Version 52: Fotos bleiben, Zuordnung rückt nach */duSel[o.id]=0;save(o);renumFam(L.orders[o.teilVon||o.id]);render()});break}
 case'finish':{const m=missing(o);if(m.length)ask('Trotzdem abschliessen?','Noch nicht ausgefüllt: '+m.join(', ')+'.','Abschliessen',()=>closeOrder(o));else closeOrder(o);break}
 case'sigClear':{const s=sd(o);delete s.png;delete s.ok;sigSave();const c=$('#sig');if(c)c.getContext('2d').clearRect(0,0,c.width,c.height);sigRefresh(s);break}
 case'ladK':{if(!o)break;const f=b.dataset.f,n=Math.max(0,(parseInt(getPath(o,f),10)||0)+(+v));setPath(o,f,String(n));ladTotal(o);ladSync(o,o.ladung[+f.split('.')[1]]);save(o);const y=scrollY;render();scrollTo(0,y);break}
@@ -1153,7 +1167,9 @@ font(9,'normal',GREY);d.text(`${o.unterschrift.name||full(o)}, ${dShort(iso(z))}
 else{font(10,'italic',GREY);d.text('Nicht unterschrieben.',M,y);y+=7}}
 d.textEnd=y;
 /* Fotos */
-const fotos=[];for(const t of['vorher','nachher'])o.fotos.filter(f=>f.typ===t&&!f.vid).forEach((f,i)=>fotos.push([f,(t==='vorher'?'Vorher ':'Nachher ')+(i+1)]));
+/* Version 52: bei Fotos pro Dusche nach Dusche geordnet, mit dem Namen der Dusche unter jedem Bild */
+const fotos=[],fpd=multiDu(o)&&o.fotos.some(f=>f.du!=null);
+for(const j of fpd?duList(o).map((x,j)=>j):[0])for(const t of['vorher','nachher'])o.fotos.filter(f=>f.typ===t&&!f.vid&&(!fpd||fDu(o,f)===j)).forEach((f,i)=>fotos.push([f,(fpd?duNm(o,j)+' – ':'')+(t==='vorher'?'Vorher ':'Nachher ')+(i+1)]));
 const nv=nVid(o),vnote=()=>{if(!nv)return;font(9.5,'normal',GREY);d.text(`Dazu ${nv===1?'1 Video':nv+' Videos'} im Kundenordner in OneDrive.`,M,y);y+=7};
 if(!fotos.length&&nv){sec('Fotos');vnote()}
 if(fotos.length){d.addPage();y=16;sec('Fotos');vnote();const gap=5,fw=(CW-2*gap)/3,fh=fw*.75;let col=0;
@@ -1161,7 +1177,7 @@ for(const[f,lbl]of fotos){const b=await fotoBlob(f);if(col===0)need(fh+9);const 
 if(b){try{const im=await loadImg(await b2u(b));const s=Math.min(fw/im.naturalWidth,fh/im.naturalHeight);const w=im.naturalWidth*s,h=im.naturalHeight*s;
 const kk=Math.min(1,1000/Math.max(im.naturalWidth,im.naturalHeight));const cv=document.createElement('canvas');cv.width=Math.round(im.naturalWidth*kk);cv.height=Math.round(im.naturalHeight*kk);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);
 d.setFillColor(240,246,249);d.rect(x,y,fw,fh,'F');d.addImage(cv.toDataURL('image/jpeg',.72),'JPEG',x+(fw-w)/2,y+(fh-h)/2,w,h,undefined,'FAST')}catch(e){}}
-font(8.5,'normal',GREY);d.text(lbl,x,y+fh+4);col++;if(col===3){col=0;y+=fh+9}}}
+font(8.5,'normal',GREY);let tl=lbl;while(tl.length>4&&d.getTextWidth(tl)>fw)tl=tl.slice(0,-1);d.text(tl===lbl?lbl:tl.slice(0,-1)+'…',x,y+fh+4);col++;if(col===3){col=0;y+=fh+9}}}
 /* Fusszeile */
 const n=d.getNumberOfPages();for(let i=1;i<=n;i++){d.setPage(i);font(8,'normal',GREY);d.setDrawColor(215,230,236);d.setLineWidth(.2);d.line(M,286,W-M,286);
 d.text(`${F.name||'A. Corso Glas-Duschen'}  ·  Rapport ${o.nr||''}${o.teil?' '+o.teil:''}  ·  ${full(o)}`,M,290.5);d.text(`Seite ${i} / ${n}`,W-M,290.5,{align:'right'})}
@@ -1175,7 +1191,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=51;
+const APPV=52;
 /* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung);
    nach dem Knopf «Aktualisieren» melden, dass neu geladen wurde */
 try{const pv=+localStorage.getItem('rapport-ac-appv')||0,rf=sessionStorage.getItem('rapport-ac-refresh');sessionStorage.removeItem('rapport-ac-refresh');
