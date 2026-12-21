@@ -1028,7 +1028,7 @@ modal(`<h2>Microsoft / OneDrive</h2>${acc}
 <div class="row" style="margin-top:16px"><span class="note" style="margin:0">App-Version ${APPV}</span><span class="grow"></span><button class="btn ghost" data-act="close">Abbrechen</button><button class="btn" data-act="saveSettings">Speichern</button></div>`,'wide')}
 
 /* ---------- Abschliessen und PDF ---------- */
-async function finish(sig){const o=cur();o.unterschrift=sig;o.status='abgeschlossen';o.abgeschlossen={zeit:new Date().toISOString(),mitUnterschrift:!!(sig&&sig.png)};
+async function finish(sig){const o=cur();/* Version 53: früher erledigt als geplant (z. B. Ware schon eine Woche vor der Montage abgeholt) -> Einsatz auf heute, mit Ankunft/Ende als Zeit; der Kalender am PC zieht nach */{const t=iso(new Date());if(o.datum&&o.datum>t){o.datum=t;const a=o.aufwand||{};if(/^\d{1,2}:\d{2}$/.test(a.ankunft||'')){o.zeitVon=a.ankunft;if(/^\d{1,2}:\d{2}$/.test(a.ende||''))o.zeitBis=a.ende}}}o.unterschrift=sig;o.status='abgeschlossen';o.abgeschlossen={zeit:new Date().toISOString(),mitUnterschrift:!!(sig&&sig.png)};
 {const a=o.aufwand,w=a.weitere;if(w.length){const l=w[w.length-1];if(l.von&&!l.bis)l.bis=nowHM()}else if(!a.ende)a.ende=nowHM()}
 save(o,true);tab='rapport';render();scrollTo(0,0);const blob=await pdfBlob(o);if(blob)await ablegen(o,blob);return blob}
 async function pdfBlob(o){if(!window.jspdf){toast('PDF-Modul fehlt – App einmal mit Internet öffnen');return null}
@@ -1191,7 +1191,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=52;
+const APPV=53;
 /* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung);
    nach dem Knopf «Aktualisieren» melden, dass neu geladen wurde */
 try{const pv=+localStorage.getItem('rapport-ac-appv')||0,rf=sessionStorage.getItem('rapport-ac-refresh');sessionStorage.removeItem('rapport-ac-refresh');

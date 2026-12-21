@@ -58,8 +58,10 @@
    Version 51: kein Überschreiben zwischen Geräten (eTag + Zusammenführen), Fristen für alle OneDrive-Anfragen,
    ein abgelehnter Auftrag / eine abgelehnte Datei blockiert die anderen nicht mehr, Schutz vor Massen-Löschen.
    Version 52: Fotos pro Dusche – bei mehreren Duschen Karteikarten im Reiter Fotos; Dateiname und Unterordner mit dem Namen der Dusche,
-   im Rapport-PDF nach Dusche geordnet. */
-const VERSION = 'rapport-ac-52';
+   im Rapport-PDF nach Dusche geordnet.
+   Version 53: Einsatz früher erledigt als geplant (z. B. Abholung vorgezogen) -> beim Abschliessen Datum auf heute und Zeit = Ankunft–Ende;
+   Rapport-PDF, Liste und Kalender zeigen den echten Tag. */
+const VERSION = 'rapport-ac-53';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg', './apple-maps.svg',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js', './drops.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
