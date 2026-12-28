@@ -13,11 +13,15 @@ const ZAHL=['Twint','Bar Franken','Bar Euro','Rechnung','Abrechnung über Herste
 /* Dienstleistungs-Codes wie in der Hersteller-App; die Bezeichnung lässt sich in der Zeile anpassen */
 const CODES=[['ABHOLUNG','Abholung'],['AUSMASS','Ausmass'],['SCHADENAUFNAHME','Schadenaufnahme'],['SERVICEZEIT','Servicezeit','h'],['SILIKON NEU','Silikonfugen neu'],['SILIKON NEU 2','Silikonfugen neu (2)'],['FEINSTEINZEUG','Feinsteinzeug'],
 ['MONTAGE ECKE','Montage Eckdusche'],['MONTAGE NISCHE','Montage Nische'],['MONTAGE 5ECK','Montage Fünfeckdusche'],['MONTAGE U-LÖSUNG','Montage U-Lösung'],['MONTAGE RUND','Montage Runddusche'],['MONTAGE BW','Montage Badewannenabtrennung'],
-['MONTAGE SWA','Montage Seitenwand alleinstehend'],['MONTAGE SONDER','Montage Sonderlösung'],['MONTAGE RENO','Montage Reno'],['DEMONTAGE ECK','Demontage Eckdusche'],['DEMONTAGE NISCH','Demontage Nische']];
+['MONTAGE SWA','Montage Seitenwand alleinstehend'],['MONTAGE SONDER','Montage Sonderlösung'],['MONTAGE RENO','Montage RenoDeco'],['DEMONTAGE ECK','Demontage Eckdusche'],['DEMONTAGE NISCH','Demontage Nische / Seitenwand']];
 const EINH=['Stk','m','m²','Set','Pack','Tube','h','Pauschal'];
 const FOLGE=['Erledigt','Neuer Termin','Offerte','Bestellung','Lieferung','Fehlermeldung Hersteller'];
 const FEHLER='Fehlermeldung Hersteller';   // bei dieser Wahl öffnet sich das Feld "was muss noch getan werden" (nochTun)
-const DIENST=['Abholung im Baumarkt','Silikonfugen ersetzen','Silikonfugen neu (ohne Ersetzen)','Dichtungen ersetzen','Rollen ersetzen','Montage','Demontage','Entsorgung'];   // Elysion-Wasserfilter erst, wenn es dafür Aufträge gibt
+/* Auswahl der Dienstleistungen, Reihenfolge und Namen nach Wunsch Toni (Version 54). Elysion-Wasserfilter erst, wenn es dafür Aufträge gibt */
+const DIENST=['Abholung im Baumarkt','Schadenaufnahme','Silikonfugen ersetzen','Silikonfugen neu (ohne Ersetzen)',
+'Montage','Montage Eckdusche','Montage Nische','Montage Fünfeckdusche','Montage U-Lösung','Montage Runddusche','Montage Badewannenabtrennung','Montage Seitenwand alleinstehend','Montage Sonderlösung','Montage RenoDeco',
+'Sonderbohrung Mehraufwand','Demontage','Demontage Eckdusche','Demontage Nische / Seitenwand','Demontage Runddusche','Demontage U-Kabine','Entsorgung','Anfahrtspauschale'];
+const codeVon=b=>(CODES.find(c=>c[1]===b)||[''])[0];   // Code der Hersteller-App bleibt unsichtbar in der Zeile gespeichert
 const GLAS=['ESG klar','ESG klar, eisenarm','ESG satiniert','ESG mit Beschichtung','VSG klar'];
 const DICKE=['6 mm','8 mm','10 mm','12 mm'];
 const SILIKON=['transparent','weiss','grau','bahamabeige','jasmin','manhattan'];
@@ -68,6 +72,12 @@ const hf=h=>h==null?'–':h.toFixed(2).replace('.',',')+' h';
 const num=v=>{const n=parseFloat(String(v??'').replace(',','.'));return isFinite(n)?n:0};
 const durTxt=(a,b)=>{const s=mins(a),e=mins(b);if(s==null||e==null)return'';let d=e-s;if(d<0)d+=1440;return`${Math.floor(d/60)}:${pad(d%60)}`};
 const clean=s=>String(s||'').replace(/[\/\\:*?"<>|#%]/g,'').replace(/\s+/g,' ').trim();
+/* Version 54 (Wunsch Toni): Telefonnummern überall gleich schreiben, +41 76 439 17 87. Gespeichert bleibt, was eingetippt wurde.
+   Nur Schweizer Nummern (0… oder +41/0041, dann 9 Ziffern); ausländische und unvollständige bleiben unverändert. */
+const telCH=t=>String(t||'').replace(/(^|[^\d+])(?:(?:\+|00)\s?41[\s.\/-]*(?:\(0\)|0)?|0(?=2[12467]|3[1-4]|4[134]|5[12568]|6[12]|7[14-9]|8[0147]|9[01]))((?:[\s.\/-]*\d){9})(?!\s?\d)/g,(m,v,z)=>{const d=z.replace(/\D/g,'');
+return v+'+41 '+(/^(80|84|90)/.test(d)?d.replace(/(...)(...)(...)/,'$1 $2 $3'):d.replace(/(..)(...)(..)(..)/,'$1 $2 $3 $4'))});
+/* Version 54 (Wunsch Toni): Der Endkunde darf «Duschservice» im Rapport nicht sehen – im Rapport-PDF überall weglassen */
+const ohneDS=s=>String(s||'').replace(/[ \t]*\(?(?:\b(?:durch|mit|von|vom|bei|beim|für|an)[ \t]+)?(?:\b(?:den|dem|der|die)[ \t]+)?\bDuschservice\b\)?:?/gi,'');
 const full=o=>clean(`${o.kunde.vorname} ${o.kunde.name}`);
 const nameVn=o=>clean(`${o.kunde.name} ${o.kunde.vorname}`)||'Ohne Namen';
 /* Kundenordner wie bisher in OneDrive: "Name Vorname, Strasse Nr, PLZ Ort" */
@@ -595,7 +605,7 @@ ${o.materialTyp==='Fachmarkt'?`${inp('abholDatum','Abgeholt am (leer = Datum vom
 <label class="full">Auftrag – Anweisungen<textarea data-f="anweisungen">${esc(o.anweisungen)}</textarea></label>
 <div class="full row"><button class="btn" data-act="edit">Fertig</button><span class="grow"></span><button class="btn ghost" data-act="delOrder">${IC.x} Einsatz löschen</button></div></div>`;
 const k=o.kunde,adr=[k.strasse,clean(`${k.plz} ${k.ort}`)].filter(Boolean);
-const telA=t=>t?`<a href="tel:${esc(t.replace(/[^\d+]/g,''))}">${esc(t)}</a>`:'',mailA=m=>m?`<a href="mailto:${esc(m)}">${esc(m)}</a>`:'';
+const telA=t=>t?`<a href="tel:${esc(t.replace(/[^\d+]/g,''))}">${esc(telCH(t))}</a>`:'',mailA=m=>m?`<a href="mailto:${esc(m)}">${esc(m)}</a>`:'';
 const nums=kv('Einsatz-Nr.',esc(o.nr))+kv('Debitor-Bestell-Nr.',esc(o.bestellnr))+kv('Bestelldaten',esc(o.bestelldaten))+kv('Vg.-Nr. Ware',esc(o.vgnr))+kv('Meldungs-Nr.',esc(o.meldungsnr))+kv('Auftragsnummer',esc(o.auftragsnr))+kv('AB-Nummer',esc(o.abnr));
 let cols;const closed=o.status==='abgeschlossen';
 const pdfBox=o=>`<h2 style="margin-top:22px">Auftrag (PDF)</h2><div id="apdf">${apdfHtml(o)}</div>`;
@@ -702,10 +712,9 @@ function matCatalog(){const seen=new Set(),out=[];const add=(m,gr)=>{if(!m||!(m.
 ((L.katalog||{}).material||[]).forEach(m=>add(m,'Katalog'));
 allRows('material').slice().sort((a,b)=>String(a.bez).localeCompare(String(b.bez),'de')).forEach(m=>add(m,'Früher verwendet'));return out}
 function dienstCatalog(){const seen=new Set(),out=[];const add=(code,bez,einheit,gr)=>{const x={code:String(code||''),bez:String(bez||''),einheit:'',gr};if(!x.bez&&!x.code)return;const k=rowKey('dienst',x);if(seen.has(k))return;seen.add(k);out.push(x)};
-DIENST.forEach(b=>add('',b,'','Eigene Dienstleistungen'));
-((L.katalog||{}).dienst||[]).forEach(d=>d&&add(d.code,d.bez,d.einheit,'Katalog'));
-CODES.forEach(([c,b,e])=>add(c,b,e,'Dienstleistungen der Hersteller'));
-allRows('dienst').forEach(d=>d&&add(d.code,d.bez,d.einheit,'Früher verwendet'));return out}
+/* Version 54 (Wunsch Toni): nur noch eine Liste, ohne «Katalog», «Dienstleistungen der Hersteller» und «Früher verwendet» */
+DIENST.forEach(b=>add(codeVon(b),b,'','Dienstleistungen'));
+((L.katalog||{}).dienst||[]).forEach(d=>d&&add(d.code,d.bez,d.einheit,'Dienstleistungen'));return out}
 let pickItems=[];
 function catModal(k){const o=cur(),isM=k.endsWith('material'),all=isM?matCatalog():dienstCatalog();
 modal(`<h2>${isM?'Material':'Dienstleistung'} hinzufügen</h2><input id="cq" type="search" placeholder="${isM?'Art.-Nr. oder Bezeichnung suchen…':'Dienstleistung suchen…'}" autocomplete="off"><div class="pick" id="clist"></div>
@@ -791,7 +800,7 @@ ${duList(o).map((u,j,all)=>(all.length>1?`<h3 class="dsum">${esc(u.label)}</h3>`
 +kv('Dienstleistungen',u.dienst.filter(m=>m.bez||m.code).map(m=>`${esc(m.menge||1)} × ${esc(m.bez||m.code)}`).join('<br>'))
 +kv('Material',u.material.filter(m=>m.bez||m.nr).map(m=>`${esc(m.menge||1)} ${esc(m.einheit||'×')} ${esc(m.bez)}${m.nr?' ('+esc(m.nr)+')':''}`).join('<br>'))).join('')}
 ${kv('Bezahlung',esc(o.bezahlung))}${kv('Techniker',esc(L.firma.techniker))}${kv('Fotos',o.fotos.length?`${o.fotos.filter(f=>f.typ==='vorher'&&!f.vid).length} vorher, ${o.fotos.filter(f=>f.typ==='nachher'&&!f.vid).length} nachher${nVid(o)?' · '+nVid(o)+(nVid(o)===1?' Video':' Videos'):''}`:'')}
-${done?kv('Weiteres Vorgehen',esc(o.folge.join(', ')))+(o.folge.includes(FEHLER)&&o.nochTun?kv('Anmerkung zur Fehlermeldung','<span class="txt">'+esc(o.nochTun)+'</span>'):''):''}${done&&o.unterschrift&&o.unterschrift.bemerkung?kv(isAb?'Anmerkung':'Bemerkung Kunde','<span class="txt">'+esc(o.unterschrift.bemerkung)+'</span>'):''}</div>`;
+${done?kv('Auftragsstatus',esc(o.folge.join(', ')))+(o.folge.includes(FEHLER)&&o.nochTun?kv('Anmerkung zur Fehlermeldung','<span class="txt">'+esc(o.nochTun)+'</span>'):''):''}${done&&o.unterschrift&&o.unterschrift.bemerkung?kv(isAb?'Anmerkung':'Bemerkung Kunde','<span class="txt">'+esc(o.unterschrift.bemerkung)+'</span>'):''}</div>`;
 if(done){const ab=o.abgeschlossen||{};const zt=ab.zeit?new Date(ab.zeit):null;const wait=outSum[o.id]||[];const a=o.ablage;
 const st=!a?'<p class="mut">Noch nicht abgelegt.</p>':wait.length?`<div class="upl">${wait.map(x=>`<div><i></i>${esc(x)}</div>`).join('')}</div><p class="note">${auth!=='ok'?'Wartet auf die Microsoft-Anmeldung.':!online()?'Wartet auf Internet – wird automatisch hochgeladen.':'Wird hochgeladen…'}</p>`
 :`<div class="upl"><div class="ok"><i></i>${a.n} ${a.n===1?'Datei':'Dateien'} in OneDrive abgelegt${a.fertig?', '+dShort(iso(new Date(a.fertig))):''}</div></div>`;
@@ -804,7 +813,7 @@ ${o.unterschrift&&o.unterschrift.png?`<h2>Unterschrift</h2><img class="sigimg" s
 <div class="row" style="margin-top:22px"><button class="btn ghost" data-act="reopen">Rapport wieder öffnen</button></div>`}
 return`<h2>Zusammenfassung</h2>${sum}
 ${miss.length?`<div class="warn"><b>Noch nicht ausgefüllt:</b><ul>${miss.map(x=>`<li>${x}</li>`).join('')}</ul></div>`:''}
-<h2>Weiteres Vorgehen</h2><div class="opts">${FOLGE.map(x=>`<button class="chip" data-act="folge" data-v="${esc(x)}" aria-pressed="${o.folge.includes(x)}">${esc(x)}</button>`).join('')}</div>
+<h2>Auftragsstatus</h2><div class="opts">${FOLGE.map(x=>`<button class="chip" data-act="folge" data-v="${esc(x)}" aria-pressed="${o.folge.includes(x)}">${esc(x)}</button>`).join('')}</div>
 ${o.folge.includes(FEHLER)?`<div class="nochtun"><h3>Fehlermeldung Hersteller – was muss noch getan werden?</h3><textarea id="nochTun" data-f="nochTun" placeholder="z. B. Glas beschädigt geliefert, Ersatzglas beim Hersteller bestellt, Montage Seitenwand folgt" style="min-height:110px">${esc(o.nochTun)}</textarea></div>`:''}
 <p class="note">Für die Nachbearbeitung im Büro; steht auch im Rapport. Offene Punkte erscheinen in der Einsatzliste.</p>
 ${sigBox(o)}
@@ -1032,7 +1041,8 @@ async function finish(sig){const o=cur();/* Version 53: früher erledigt als gep
 {const a=o.aufwand,w=a.weitere;if(w.length){const l=w[w.length-1];if(l.von&&!l.bis)l.bis=nowHM()}else if(!a.ende)a.ende=nowHM()}
 save(o,true);tab='rapport';render();scrollTo(0,0);const blob=await pdfBlob(o);if(blob)await ablegen(o,blob);return blob}
 async function pdfBlob(o){if(!window.jspdf){toast('PDF-Modul fehlt – App einmal mit Internet öffnen');return null}
-try{toast('PDF wird erstellt…');return(await makePdf(o)).output('blob')}catch(e){console.error(e);toast('PDF-Fehler: '+(e&&e.message||e));return null}}
+try{toast('PDF wird erstellt…');const d=await makePdf(o),b=d.output('blob');b.fotoFehlt=d.fotoFehlt||0;if(b.fotoFehlt)toast(fehltTxt(b.fotoFehlt));return b}catch(e){console.error(e);toast('PDF-Fehler: '+(e&&e.message||e));return null}}
+const fehltTxt=n=>(n===1?'1 Foto fehlt':n+' Fotos fehlen')+' im PDF (nur auf dem Aufnahme-Gerät)';
 let shareFile=null;
 async function sharePdf(o){const blob=await pdfBlob(o);if(!blob)return;shareFile=new File([blob],pdfName(o),{type:'application/pdf'});await shareNow(true)}
 async function shareNow(first){const file=shareFile;if(!file)return;
@@ -1070,10 +1080,10 @@ modal(`<h2>Rapport an Endkunde senden</h2>
 sendSt=st;updSend(o);
 (async()=>{const b=blob||await pdfBlob(o);if(sendSt!==st)return;
 if(!b){st.err='Das PDF konnte nicht erstellt werden.';return updSend(o)}
-st.file=new File([b],pdfName(o),{type:'application/pdf'});updSend(o);linkPrep(o,st)})()}
+st.fehlt=b.fotoFehlt||0;st.file=new File([b],pdfName(o),{type:'application/pdf'});updSend(o);linkPrep(o,st)})()}
 function updSend(o){const st=sendSt;if(!st)return;const f=$('#sdFile'),op=$('#sdOpts');if(!f||!op)return;
-const nF=o.fotos.filter(x=>!x.vid).length,sig=o.unterschrift&&o.unterschrift.png;
-f.innerHTML=st.err?`${IC.doc}<span class="err">${esc(st.err)}</span>`:st.file?`${IC.doc}<span><b>${esc(st.file.name)}</b><small>${fmtMB(st.file.size)}${nF?' · mit '+nF+(nF===1?' Foto':' Fotos'):''}${sig?' · mit Unterschrift':''}</small></span>`:`${IC.doc}<span class="mut">PDF wird vorbereitet…</span>`;
+const nF=o.fotos.filter(x=>!x.vid).length-(st.fehlt||0),sig=o.unterschrift&&o.unterschrift.png;
+f.innerHTML=st.err?`${IC.doc}<span class="err">${esc(st.err)}</span>`:st.file?`${IC.doc}<span><b>${esc(st.file.name)}</b><small>${fmtMB(st.file.size)}${nF?' · mit '+nF+(nF===1?' Foto':' Fotos'):''}${sig?' · mit Unterschrift':''}</small>${st.fehlt?`<small class="err">${esc(fehltTxt(st.fehlt))}</small>`:''}</span>`:`${IC.doc}<span class="mut">PDF wird vorbereitet…</span>`;
 const ok=!!st.file;
 op.innerHTML=`<button class="sendopt" data-act="sendMail" ${ok?'':'disabled'}>${IC.mail}<b>E-Mail mit PDF</b><span>PDF im Anhang. ${st.to?'Die Adresse wird kopiert: im Mail bei «An» tippen › Einsetzen.':'Adresse im Mail eintragen.'}</span></button>
 ${st.url?`<a class="sendopt ready" href="${esc(mailtoUrl(st,st.url))}" data-act="sendLink">${IC.link}<b>E-Mail mit Link öffnen</b><span>Link ist bereit. Adresse, Betreff und Text sind schon drin – jetzt tippen.</span></a>`
@@ -1118,7 +1128,8 @@ const font=(s,w='normal',col=INK)=>{d.setFont('helvetica',w);d.setFontSize(s);d.
 const need=h=>{if(y+h>BOT){d.addPage();y=16}};
 const sec=t=>{need(16);y+=3;font(11.5,'bold',WINE);d.text(t,M,y);y+=2;d.setDrawColor(...RED);d.setLineWidth(.4);d.line(M,y,W-M,y);y+=5};
 const para=t=>{font(10);for(const ln of d.splitTextToSize(String(t||'–'),CW)){need(5);d.text(ln,M,y);y+=4.7}};
-const kvCol=(x,w,rows,y0)=>{let yy=y0;for(const[k,v]of rows){if(!v)continue;font(10);const ls=d.splitTextToSize(String(v),w-32);font(8.5,'normal',GREY);d.text(k,x,yy);font(10);d.text(ls,x+32,yy);yy+=ls.length*4.5+1.6}return yy};
+/* Version 54 (Wunsch Toni): Bezeichnung fett und schwarz, die Angabe dahinter dünner und heller */
+const kvCol=(x,w,rows,y0)=>{let yy=y0;for(const[k,v]of rows){if(!v)continue;font(9.5,'bold');d.text(k,x,yy);font(10,'normal',GREY);const ls=d.splitTextToSize(String(v),w-32);d.text(ls,x+32,yy);yy+=ls.length*4.5+1.6}return yy};
 /* Tabelle mit drei Spalten: Nr./Code | Bezeichnung | Menge */
 const table=(head,rows,ws)=>{need(14);d.setFillColor(...ROSE);d.rect(M,y-4.2,CW,6.6,'F');font(9,'bold',WINE);if(ws[0])d.text(head[0],M+2,y);d.text(head[1],M+2+ws[0],y);d.text(head[2],M+CW-2,y,{align:'right'});y+=6.5;
 for(const r of rows){font(9);const l0=ws[0]?d.splitTextToSize(String(r[0]||''),ws[0]-3):[];font(10);const l1=d.splitTextToSize(String(r[1]||''),ws[1]-3);const nl=Math.max(l0.length,l1.length);need(nl*4.5+2.5);
@@ -1126,37 +1137,38 @@ font(9);d.text(l0,M+2,y);font(10);d.text(l1,M+2+ws[0],y);d.text(String(r[2]||'')
 y+=nl*4.5+1.2;d.setDrawColor(220,232,238);d.setLineWidth(.2);d.line(M,y-2.6,W-M,y-2.6);y+=1.3}};
 /* Kopf */
 const lg=await logoPng();const LW=50,LH=lg?LW/lg.r:0;if(lg)d.addImage(lg.u,'PNG',M-2,y-4,LW,LH,'logo','FAST');
-const ax=lg?M+LW+4:M;font(8.5,'normal',GREY);const fl=[F.adresse,[F.tel,F.email].filter(Boolean).join('  ·  '),F.web].filter(Boolean);
+const ax=lg?M+LW+4:M;font(8.5,'normal',GREY);const fl=[F.adresse,[telCH(F.tel),F.email].filter(Boolean).join('  ·  '),F.web].filter(Boolean);
 if(!lg){font(14,'bold');d.text(F.name||'A. Corso Glas-Duschen',M,y+4);font(8.5,'normal',GREY)}
 fl.forEach((t,i)=>d.text(t,ax,(lg?y+LH-10:y+9)+i*3.8));
 font(22,'bold',WINE);d.text('Rapport',W-M,y+5,{align:'right'});
-font(9.5);d.text(`${o.art||''}  ·  ${dShort(o.datum)}`,W-M,y+10.5,{align:'right'});if(o.nr||o.teil)d.text([o.nr?'Einsatz '+o.nr:'',o.teil].filter(Boolean).join('  ·  '),W-M,y+15,{align:'right'});
+/* Version 54 (Wunsch Toni): oben rechts nur der Techniker; Einsatz-Nr. und Auftragsart stehen im Block Auftrag, das Datum bei der Arbeitszeit */
+if(F.techniker){font(9.5);d.text('Techniker: '+F.techniker,W-M,y+11,{align:'right'})}
 const dl=duList(o),multi=dl.length>1;
 y+=Math.max(21,LH);d.setDrawColor(...RED);d.setLineWidth(.8);d.line(M,y,W-M,y);y+=8;
-/* Kunde + Auftrag */
-const k=o.kunde,A=o.abhol,isAb=o.art==='Abholung',half=(CW-8)/2;font(11.5,'bold',WINE);d.text(isAb?'Abholort':'Kunde / Objekt',M,y);d.text('Auftrag',M+half+8,y);y+=6.5;
-const y1=kvCol(M,half,isAb?[['Name',A.name],['Adresse',abhAdr(o).join('\n')],['Telefon',A.tel],['E-Mail',A.email],['Für Kunde',full(o)]]
-:[['Name',full(o)],['Adresse',[k.strasse,clean(k.plz+' '+k.ort)].filter(Boolean).join('\n')],['Telefon',k.tel],['E-Mail',k.email],['Kontakt',[o.kontakt,o.kontaktTel].filter(Boolean).join(', ')]],y);
-const y2=kvCol(M+half+8,half,[['Auftragsart',o.art],isAb?['Eingeladen',kartTxt(o)]:['Material',matTxt(o)],['Datum',dLong(o.datum)],['Debitor-Best.-Nr.',o.bestellnr],['Bestelldaten',o.bestelldaten],['Vg.-Nr. Ware',o.vgnr],['Auftrags-Nr.',o.auftragsnr],['Meldungs-Nr.',o.meldungsnr],['AB-Nr.',o.abnr],['Hersteller',o.hersteller],['Modell',o.modell],['Dusche',multi?'':o.dname],['Lösung',multi?'':o.loesung],['Duschen',multi?String(dl.length):''],['Bezahlung',o.bezahlung],['Techniker',F.techniker]],y);
+/* Auftrag links, Kunde rechts (Version 54, Wunsch Toni) */
+const k=o.kunde,A=o.abhol,isAb=o.art==='Abholung',half=(CW-8)/2,xR=M+half+8;font(11.5,'bold',WINE);d.text('Auftrag',M,y);d.text(isAb?'Abholort':'Kunde / Objekt',xR,y);y+=6.5;
+const y1=kvCol(xR,half,isAb?[['Name',A.name],['Adresse',abhAdr(o).join('\n')],['Telefon',telCH(A.tel)],['E-Mail',A.email],['Für Kunde',full(o)]]
+:[['Name',full(o)],['Adresse',[k.strasse,clean(k.plz+' '+k.ort)].filter(Boolean).join('\n')],['Telefon',telCH(k.tel)],['E-Mail',k.email],['Kontakt',[o.kontakt,telCH(o.kontaktTel)].filter(Boolean).join('\n')]],y);
+const y2=kvCol(M,half,[['Einsatz-Nr.',[o.nr,o.teil].filter(Boolean).join('  ·  ')],['Auftragsart',o.art],isAb?['Eingeladen',kartTxt(o)]:['Material',matTxt(o)],['Datum',dLong(o.datum)],['Debitor-Best.-Nr.',o.bestellnr],['Bestelldaten',o.bestelldaten],['Vg.-Nr. Ware',o.vgnr],['Auftrags-Nr.',o.auftragsnr],['Meldungs-Nr.',o.meldungsnr],['AB-Nr.',o.abnr],['Hersteller',ohneDS(o.hersteller)],['Modell',o.modell],['Dusche',multi?'':o.dname],['Lösung',multi?'':o.loesung],['Duschen',multi?String(dl.length):''],['Bezahlung',o.bezahlung]],y);
 y=Math.max(y1,y2)+1;
-if(o.beschreibung||hasLad(o)){sec('Auftrag');if(o.beschreibung)para(o.beschreibung);if(hasLad(o))para(ladList(o).map(t=>'• '+t).join('\n')+'\nTotal: '+(kartTxt(o)||'–'))}
+if(o.beschreibung||hasLad(o)){sec('Auftrag');if(o.beschreibung)para(ohneDS(o.beschreibung));if(hasLad(o))para(ladList(o).map(t=>'• '+t).join('\n')+'\nTotal: '+(kartTxt(o)||'–'))}
 if(!isAb){   // Abholung ist pauschal: ohne Arbeitszeit
 sec('Arbeitszeit');need(16);
 const zs=ivs(o).filter(iv=>iv.von||iv.bis),z0=zs[0]||{},zN=zs[zs.length-1]||{};
-const cols=[['Ankunft',z0.von||'–'],['Fertig',zN.bis||'–'],['Arbeitszeit total',hf(c.arbH)]];
+const cols=[['Datum',dShort(o.datum)||'–'],['Ankunft',z0.von||'–'],['Fertig',zN.bis||'–'],['Arbeitszeit total',hf(c.arbH)]];
 const cw=CW/4,lst=cols.length-1;cols.forEach(([l,v],i)=>{font(8.5,'normal',GREY);d.text(l,M+i*cw,y);font(i===lst?12:11,i===lst?'bold':'normal',i===lst?WINE:INK);d.text(String(v),M+i*cw,y+5.5)});y+=11;
 if(zs.length>1){font(9,'normal',GREY);d.text('Arbeitszeiten: '+zs.map(iv=>`${iv.von||'?'}–${iv.bis||'?'}`).join(',  '),M,y);y+=5.5}}
 /* Ausgeführte Arbeiten – bei mehreren Duschen ein Abschnitt pro Dusche */
 const mg=m=>(m.menge||'1')+(m.einheit?' '+m.einheit:'');
 for(const u of dl){const mat=u.material.filter(m=>m.bez||m.nr),dn=u.dienst.filter(m=>m.bez||m.code);
-if(multi){sec(u.label);if(u.loesung){font(8.5,'normal',GREY);d.text('Lösung',M,y);font(10);d.text(u.loesung,M+32,y);y+=6}
-need(10);font(8.5,'normal',GREY);d.text('Ausgeführte Arbeiten',M,y);y+=4.7;para(u.taetigkeiten)}
-else if(!isAb||String(u.taetigkeiten||'').trim()){sec('Ausgeführte Arbeiten');para(u.taetigkeiten)}
+if(multi){sec(u.label);if(u.loesung)y=kvCol(M,CW,[['Lösung',u.loesung]],y);
+need(10);font(9.5,'bold');d.text('Ausgeführte Arbeiten',M,y);y+=4.7;para(ohneDS(u.taetigkeiten))}
+else if(!isAb||String(u.taetigkeiten||'').trim()){sec('Ausgeführte Arbeiten');para(ohneDS(u.taetigkeiten))}
 if(mat.length||dn.length){if(multi)y+=4;else sec(mat.length&&dn.length?'Dienstleistungen & Material':mat.length?'Material':'Dienstleistungen');
 const hasNr=mat.some(m=>m.nr);   // Codes der Dienstleistungen erscheinen nicht im Rapport; Dienstleistungen vor Material
 table(['Art.-Nr.','Bezeichnung','Menge'],[...dn.map(m=>['',m.bez||m.code,m.menge||'1']),...mat.map(m=>[m.nr,m.bez||m.nr,mg(m)])],hasNr?[38,CW-64,26]:[0,CW-26,26])}}
-if(o.folge.length){sec('Weiteres Vorgehen');para(o.folge.join(', '));
-if(o.nochTun&&o.folge.includes(FEHLER)){y+=2;need(10);font(8.5,'normal',GREY);d.text('Anmerkung zur Fehlermeldung',M,y);y+=4.7;para(o.nochTun)}}
+if(o.folge.length){sec('Auftragsstatus');para(o.folge.join(', '));
+if(o.nochTun&&o.folge.includes(FEHLER)){y+=2;need(10);font(8.5,'normal',GREY);d.text('Anmerkung zur Fehlermeldung',M,y);y+=4.7;para(ohneDS(o.nochTun))}}
 /* Unterschrift (bei Abholung nur die Bemerkung) */
 if(isAb){if(o.unterschrift&&o.unterschrift.bemerkung){need(20);sec('Anmerkung');para(o.unterschrift.bemerkung)}}else{
 need(40);sec('Bestätigung Kunde');
@@ -1167,14 +1179,18 @@ font(9,'normal',GREY);d.text(`${o.unterschrift.name||full(o)}, ${dShort(iso(z))}
 else{font(10,'italic',GREY);d.text('Nicht unterschrieben.',M,y);y+=7}}
 d.textEnd=y;
 /* Fotos */
-/* Version 52: bei Fotos pro Dusche nach Dusche geordnet, mit dem Namen der Dusche unter jedem Bild */
-const fotos=[],fpd=multiDu(o)&&o.fotos.some(f=>f.du!=null);
-for(const j of fpd?duList(o).map((x,j)=>j):[0])for(const t of['vorher','nachher'])o.fotos.filter(f=>f.typ===t&&!f.vid&&(!fpd||fDu(o,f)===j)).forEach((f,i)=>fotos.push([f,(fpd?duNm(o,j)+' – ':'')+(t==='vorher'?'Vorher ':'Nachher ')+(i+1)]));
+/* Version 52: bei Fotos pro Dusche nach Dusche geordnet, mit dem Namen der Dusche unter jedem Bild
+   Version 54 (Wunsch Toni): nur Fotos, deren Bild wirklich da ist – keine leere Stelle «Vorher 1». Fehlende werden gezählt (fotoFehlt) und beim Senden gemeldet. */
+const fotos=[],fpd=multiDu(o)&&o.fotos.some(f=>f.du!=null);d.fotoFehlt=0;
+for(const j of fpd?duList(o).map((x,j)=>j):[0])for(const t of['vorher','nachher']){let i=0;
+for(const f of o.fotos.filter(f=>f.typ===t&&!f.vid&&(!fpd||fDu(o,f)===j))){const b=await fotoBlob(f);if(!b){d.fotoFehlt++;continue}
+fotos.push([b,(fpd?duNm(o,j)+' – ':'')+(t==='vorher'?'Vorher ':'Nachher ')+(++i)])}}
 const nv=nVid(o),vnote=()=>{if(!nv)return;font(9.5,'normal',GREY);d.text(`Dazu ${nv===1?'1 Video':nv+' Videos'} im Kundenordner in OneDrive.`,M,y);y+=7};
 if(!fotos.length&&nv){sec('Fotos');vnote()}
 if(fotos.length){d.addPage();y=16;sec('Fotos');vnote();const gap=5,fw=(CW-2*gap)/3,fh=fw*.75;let col=0;
-for(const[f,lbl]of fotos){const b=await fotoBlob(f);if(col===0)need(fh+9);const x=M+col*(fw+gap);
-if(b){try{const im=await loadImg(await b2u(b));const s=Math.min(fw/im.naturalWidth,fh/im.naturalHeight);const w=im.naturalWidth*s,h=im.naturalHeight*s;
+for(const[b,lbl]of fotos){let im;try{im=await loadImg(await b2u(b))}catch(e){d.fotoFehlt++;continue}
+if(col===0)need(fh+9);const x=M+col*(fw+gap);
+{try{const s=Math.min(fw/im.naturalWidth,fh/im.naturalHeight);const w=im.naturalWidth*s,h=im.naturalHeight*s;
 const kk=Math.min(1,1000/Math.max(im.naturalWidth,im.naturalHeight));const cv=document.createElement('canvas');cv.width=Math.round(im.naturalWidth*kk);cv.height=Math.round(im.naturalHeight*kk);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);
 d.setFillColor(240,246,249);d.rect(x,y,fw,fh,'F');d.addImage(cv.toDataURL('image/jpeg',.72),'JPEG',x+(fw-w)/2,y+(fh-h)/2,w,h,undefined,'FAST')}catch(e){}}
 font(8.5,'normal',GREY);let tl=lbl;while(tl.length>4&&d.getTextWidth(tl)>fw)tl=tl.slice(0,-1);d.text(tl===lbl?lbl:tl.slice(0,-1)+'…',x,y+fh+4);col++;if(col===3){col=0;y+=fh+9}}}
@@ -1191,7 +1207,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=53;
+const APPV=54;
 /* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung);
    nach dem Knopf «Aktualisieren» melden, dass neu geladen wurde */
 try{const pv=+localStorage.getItem('rapport-ac-appv')||0,rf=sessionStorage.getItem('rapport-ac-refresh');sessionStorage.removeItem('rapport-ac-refresh');
