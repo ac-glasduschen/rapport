@@ -181,6 +181,12 @@ fieldset:disabled{opacity:.75}
 .adr>span{line-height:1.4}
 .kv .adr{margin-top:4px}
 .abd{margin-top:6px;color:var(--mut);font-size:15px}
+/* Version 57: echtes Datum – Feld «Abgeholt am» / «Ausgeführt am» */
+.kv .v{color:var(--ink)}
+.istd label{font-size:17px;font-weight:600;color:var(--ink)}
+.istd input{min-height:56px;font-size:19px;font-weight:600}
+.abam{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-top:8px}
+.abam input{width:auto;min-width:172px;min-height:46px}
 /* Zähler Kartons / Pakete: − Zahl + */
 .karts{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:8px}
 .kart{display:inline-flex;align-items:center;gap:6px}

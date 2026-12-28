@@ -68,8 +68,11 @@
    Version 55: Auswahl der Dienstleistungen alphabetisch; einzelne Zeile «Montage» entfernt (die Montagen nach Art bleiben).
    Version 56: Material mit «Gebraucht» / «Zurück ans Lager» und Anzahl; bei eigenen Aufträgen Ersatzteile vom Lieferschein übernehmen (teile.js);
    Bemerkung intern und Material zurück ans Lager als eigenes PDF «Interne Notiz» im Kundenordner; beim Öffnen und Anmelden die Aufträge von heute,
-   Suche über alle Tage; Rapport-PDF: Techniker auf der Höhe der Webadresse. */
-const VERSION = 'rapport-ac-56';
+   Suche über alle Tage; Rapport-PDF: Techniker auf der Höhe der Webadresse.
+   Version 57: Im Rapport steht immer der Tag, an dem etwas wirklich gemacht wurde: Feld «Abgeholt am» / «Ausgeführt am» beim Abschliessen,
+   «Datum ändern» auch danach (Unterschrift bleibt), ein geplantes Abholdatum erscheint nie mehr als «Abgeholt am …»;
+   Dienstleistungen: ohne «Demontage» allein, «Demontage Runddusche / U-Kabine» in einer Zeile, dazu «Abholung» und «Bringen». */
+const VERSION = 'rapport-ac-57';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg', './apple-maps.svg',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js', './drops.js', './teile.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];

@@ -17,8 +17,9 @@ const CODES=[['ABHOLUNG','Abholung'],['AUSMASS','Ausmass'],['SCHADENAUFNAHME','S
 const EINH=['Stk','m','m²','Set','Pack','Tube','h','Pauschal'];
 const FOLGE=['Erledigt','Neuer Termin','Offerte','Bestellung','Lieferung','Fehlermeldung Hersteller'];
 const FEHLER='Fehlermeldung Hersteller';   // bei dieser Wahl öffnet sich das Feld "was muss noch getan werden" (nochTun)
-/* Auswahl der Dienstleistungen, Namen nach Wunsch Toni; angezeigt wird alphabetisch (dienstCatalog sortiert, Version 55). Elysion-Wasserfilter erst, wenn es dafür Aufträge gibt */
-const DIENST=['Abholung im Baumarkt','Anfahrtspauschale','Demontage','Demontage Eckdusche','Demontage Nische / Seitenwand','Demontage Runddusche','Demontage U-Kabine','Entsorgung',
+/* Auswahl der Dienstleistungen, Namen nach Wunsch Toni; angezeigt wird alphabetisch (dienstCatalog sortiert, Version 55). Elysion-Wasserfilter erst, wenn es dafür Aufträge gibt.
+   Version 57: ohne «Demontage» allein, Runddusche und U-Kabine in einer Zeile, dazu «Abholung» und «Bringen» */
+const DIENST=['Abholung','Abholung im Baumarkt','Anfahrtspauschale','Bringen','Demontage Eckdusche','Demontage Nische / Seitenwand','Demontage Runddusche / U-Kabine','Entsorgung',
 'Montage Badewannenabtrennung','Montage Eckdusche','Montage Fünfeckdusche','Montage Nische','Montage RenoDeco','Montage Runddusche','Montage Seitenwand alleinstehend','Montage Sonderlösung','Montage U-Lösung',
 'Schadenaufnahme','Silikonfugen ersetzen','Silikonfugen neu (ohne Ersetzen)','Sonderbohrung Mehraufwand'];
 const codeVon=b=>(CODES.find(c=>c[1]===b)||[''])[0];   // Code der Hersteller-App bleibt unsichtbar in der Zeile gespeichert
@@ -83,14 +84,14 @@ const nameVn=o=>clean(`${o.kunde.name} ${o.kunde.vorname}`)||'Ohne Namen';
 /* Kundenordner wie bisher in OneDrive: "Name Vorname, Strasse Nr, PLZ Ort" */
 const folderName=o=>{const k=o.kunde;return[clean(`${k.name} ${k.vorname}`),clean(k.strasse),clean(`${k.plz} ${k.ort}`)].filter(Boolean).join(', ').replace(/[. ]+$/,'')||'Ohne Namen'};
 const sfx=o=>(o.art==='Abholung'?' Abholung'+(n=>n>1?' '+n:'')(abhNr(o)):'')+(o.teil?' '+o.teil:'');   // Abholung, Montage und eigene Rapporte pro Dusche dürfen sich nicht überschreiben
-const pdfName=o=>`Rapport ${o.datum||iso(new Date())} ${nameVn(o)}${sfx(o)}.pdf`;
+const pdfName=o=>`Rapport ${rTag(o)||hTag()} ${nameVn(o)}${sfx(o)}.pdf`;
 const internName=o=>pdfName(o).replace(/^Rapport /,'Interne Notiz ');   // Version 56: eigenes PDF nur für Toni
 const stable=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.keys(x).sort().reduce((a,k2)=>(a[k2]=x[k2],a),{}):x);
 const short=a=>(ARTEN.find(x=>x[0]===a)||[a,a||'–'])[1];
 const kindHtml=a=>esc(short(a)).replace(/\n/g,'<br>');
 const nrm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
 function blank(){return{id:'e'+Date.now().toString(36),nr:'',datum:iso(new Date()),zeitVon:'',zeitBis:'',art:'Service',status:'offen',
-kunde:{name:'',vorname:'',strasse:'',plz:'',ort:'',tel:'',email:''},kontakt:'',kontaktTel:'',standort:'',auftragsnr:'',meldungsnr:'',abnr:'',hersteller:'',modell:'',materialTyp:'',materialort:'',abholDatum:'',kartons:'',glaeser:'',pakete:'',beschreibung:'',anweisungen:'',
+kunde:{name:'',vorname:'',strasse:'',plz:'',ort:'',tel:'',email:''},kontakt:'',kontaktTel:'',standort:'',auftragsnr:'',meldungsnr:'',abnr:'',hersteller:'',modell:'',materialTyp:'',materialort:'',abholDatum:'',istDatum:'',startTag:'',kartons:'',glaeser:'',pakete:'',beschreibung:'',anweisungen:'',
 aufwand:{ankunft:'',ende:'',weitere:[],pause:'',anfahrt:'',rueckfahrt:''},material:[],dienst:[],loesung:'',bezahlung:'',glas:{art:'',dicke:'',masse:'',beschlaege:'',silikon:''},
 taetigkeiten:'',bemerkung:'',folge:[],fotos:[],unterschrift:null,abgeschlossen:null,ordner:'',ablage:null,
 dname:'',duschen:[],teil:'',teilVon:'',nochTun:'',bestellnr:'',bestelldaten:'',vgnr:'',abhol:{name:'',strasse:'',plz:'',ort:'',tel:'',email:''},ladung:[]}}
@@ -126,7 +127,33 @@ const lines=s=>String(s||'').split(/\n|,\s*/).map(x=>x.trim()).filter(Boolean);
 const abhOf=o=>{if(!o.nr)return null;const all=Object.values(L.orders).filter(x=>x.id!==o.id&&x.art==='Abholung');
 return all.find(x=>x.nr===o.nr&&!hasLad(x))||all.find(x=>hasLad(x)&&x.ladung.some(r=>r.nr===o.nr&&r.st==='ok'))||all.find(x=>x.nr===o.nr)||null};
 const montOf=o=>o.nr?Object.values(L.orders).find(x=>x.id!==o.id&&x.art!=='Abholung'&&x.nr===o.nr):null;
-const abhDat=o=>{const ab=abhOf(o);return o.abholDatum||(ab&&ab.datum)||''};
+/* ---------- Version 57 (Regel Toni): Im Rapport steht immer der Tag, an dem etwas wirklich gemacht wurde, nie der geplante ----------
+   istDatum = Tag aus dem Feld «Abgeholt am» / «Ausgeführt am» (Reiter Rapport; nach dem Abschliessen der Tag im Rapport)
+   startTag = Tag, an dem die Arbeit in der App gestartet wurde · geplant = {datum,von,bis} vor dem Abschliessen, falls es ein anderer Tag war
+   Ohne Wahl von Hand gilt der Tag des Starts, sonst der geplante Tag, wenn er heute oder schon vorbei ist (Rapport nachträglich geschrieben);
+   bei einem künftigen Termin heute (vorgezogen). */
+const hTag=()=>iso(new Date()),gTag=d=>!!parseD(d)&&d<=hTag();   // gTag = gültiger Tag, nicht in der Zukunft
+const istTag=o=>[o.istDatum,o.startTag,o.datum].find(d=>gTag(d))||hTag();
+const rTag=o=>o.status==='abgeschlossen'?o.datum:istTag(o);   // Tag im Rapport und in den Dateinamen
+const istLbl=o=>o.art==='Abholung'?'Abgeholt am':'Ausgeführt am';
+const istNote=o=>{const t=istTag(o);if(o.datum&&t!==o.datum)return`Geplant: ${dFull(o.datum)}. Im Rapport steht der Tag, an dem Sie es wirklich gemacht haben.`;
+return o.datum&&o.datum<hTag()&&!gTag(o.istDatum)&&!gTag(o.startTag)?'Das ist der geplante Tag. War es ein anderer, bitte hier ändern – dieser Tag steht im Rapport.':'Dieser Tag steht im Rapport.'};
+/* Einsatz auf den echten Tag setzen, mit Ankunft/Ende als Zeit (Version 53); der Kalender am PC zieht nach. Der geplante Termin bleibt in o.geplant. */
+function setIst(o,t){const a=o.aufwand||{},hm=x=>/^\d{1,2}:\d{2}$/.test(x||'');
+if(o.datum!==t){if(!o.geplant&&o.datum)o.geplant={datum:o.datum,von:o.zeitVon,bis:o.zeitBis};
+o.datum=t;delete o.pdfNr;if(hm(a.ankunft)){o.zeitVon=a.ankunft;if(hm(a.ende))o.zeitBis=a.ende}
+if(o.geplant&&o.geplant.datum===t)delete o.geplant}
+o.istDatum=t}
+/* Ware im Fachmarkt schon abgeholt? {weg, d}. Reihenfolge: von Hand im Auftrag eingetragen (abholHand) → Tag der abgeschlossenen Abholung →
+   «eingeladen» in einer Ladeliste → Datum vom PC, aber nur wenn es in der App keine eigene Abholung gibt. Ein geplantes Abholdatum
+   darf nie als «Abgeholt am …» erscheinen (DS2133549: abgeholt am 18.12.2026, im Rapport stand der geplante 28.12.). */
+const abgeholt=o=>{const ab=abhOf(o),d=gTag(o.abholDatum)?o.abholDatum:'';
+if(o.abholHand&&d)return{weg:true,d};if(ab&&ab.status==='abgeschlossen')return{weg:true,d:ab.datum||''};
+if(ab&&hasLad(ab)&&ab.ladung.some(r=>r.nr===o.nr&&r.st==='ok'))return{weg:true,d:d||istTag(ab)};
+return ab||!d?{weg:false,d:''}:{weg:true,d}};
+/* Aufträge vom PC haben oft noch keinen Materialstandort: Gibt es in der App eine Abholung dazu, ist die Ware dort */
+const matTyp=o=>o.materialTyp||(o.art!=='Abholung'&&o.art!=='Ausmass'&&abhOf(o)?'Fachmarkt':'');
+const imMarkt=o=>o.art!=='Abholung'&&o.art!=='Ausmass'&&matTyp(o)==='Fachmarkt';
 const abhAdr=o=>[o.abhol.strasse,clean(`${o.abhol.plz} ${o.abhol.ort}`)].filter(Boolean);   // Adresse des Abholorts (Einsatz Abholung)
 /* Anzahl Kartons (z. B. Gläser) und Pakete (z. B. Dichtungen): bei der Abholung gezählt und in Montage/Service übernommen,
    dort jederzeit von Hand änderbar (+/− im Reiter Einsatz). Pakete gibt es beim Service (sonst nur, wenn schon eine Zahl da ist). */
@@ -144,19 +171,19 @@ const cntKeys=o=>{const sv=o.art==='Service'||(o.art==='Abholung'&&(montOf(o)||{
 const kartTxt=o=>cntKeys(o).map(k=>cntOf(o,k)?cntWort(k,cntOf(o,k)):'').filter(Boolean).join(' · ');
 function kartSync(o){if(o.art!=='Abholung'||!o.nr||o.sammel||hasLad(o))return;   // Sammel-Abholung (Ware für mehrere Aufträge): Total nicht verteilen
 for(const x of Object.values(L.orders))if(x.nr===o.nr&&x.art!=='Abholung'&&x.status!=='abgeschlossen'){let ch=false;
-for(const k of Object.keys(CNT)){const n=String(o[k]||'').trim();if(n&&String(x[k]||'').trim()!==n){x[k]=n;ch=true}}if(ch)save(x)}}
+for(const k of Object.keys(CNT)){const n=String(o[k]||'').trim();if(n&&String(x[k]||'').trim()!==n){x[k]=n;ch=true}}if(ch)saveAuto(x)}}
 /* Version 47: Zahlen fest in den Folgeauftrag schreiben (nicht nur grau anzeigen). Jeder offene Montage-/Service-Auftrag mit
    derselben Nummer bekommt in leere Felder die Zahl aus der Abholung bzw. aus der Zeile der Ladeliste – 1:1, auch wenn der
    Auftrag erst später vom PC kommt. Läuft nach jedem Abgleich. Eine eigene Zahl im Auftrag (auch 0) bleibt stehen. */
 function cntFill(){let n=0;for(const o of Object.values(L.orders)){if(o.art==='Abholung'||!o.nr||o.status==='abgeschlossen')continue;let ch=false;
 for(const k of Object.keys(CNT))if(!String(o[k]||'').trim()){const v=cntOf(o,k);if(v){o[k]=v;ch=true}}
-if(ch){save(o);n++}}return n}
+if(ch){saveAuto(o);n++}}return n}
 /* Zähler mit − / + und Zahlenfeld; leer = aus der Abholung übernommen (als graue Zahl sichtbar) */
 const stepHtml=(o,k)=>{const v=String(o[k]||'').trim(),fb=v?'':cntOf(o,k);
 return`<div class="kart"><button class="btn ghost" data-act="kart" data-f="${k}" data-v="-1" aria-label="Ein ${CNT[k][0]} weniger">−</button><input type="number" inputmode="numeric" min="0" data-f="${k}" value="${esc(v)}" placeholder="${esc(fb||'0')}" aria-label="Anzahl ${CNT[k][1]}"><button class="btn ghost" data-act="kart" data-f="${k}" data-v="1" aria-label="Ein ${CNT[k][0]} mehr">+</button><span class="kl">${CNT[k][1]}</span></div>`};
 /* Materialstandort als Stichwort: Beim Endkunden / Im Lager … / Im Fachmarkt – noch abzuholen / Abgeholt am … */
-const matOrt=o=>{const t=o.materialTyp;if(t==='Kunde')return'Beim Endkunden';if(t==='Lager')return lager();
-if(t==='Fachmarkt'){const ab=abhOf(o),d=abhDat(o),weg=ab?ab.status==='abgeschlossen'||(hasLad(ab)&&ab.ladung.some(r=>r.nr===o.nr&&r.st==='ok')):!!(o.abholDatum&&o.abholDatum<=iso(new Date()));/* in der Ladeliste «eingeladen» = abgeholt */return weg?`Abgeholt${d?' am '+dShort(d):''}`:'Im Fachmarkt – noch abzuholen'}return''};
+const matOrt=o=>{const t=matTyp(o);if(t==='Kunde')return'Beim Endkunden';if(t==='Lager')return lager();
+if(t==='Fachmarkt'){const{weg,d}=abgeholt(o);return weg?`Abgeholt${d?' am '+dShort(d):''}`:o.materialTyp||isBaumarkt(abhOf(o))?'Im Fachmarkt – noch abzuholen':'Noch abzuholen'}return''};
 const matTxt=o=>[matOrt(o),kartTxt(o)].filter(Boolean).join(' · ');
 /* Sammel-Abholung (Version 35/36): Ladeliste o.ladung [{txt, nr, kartons, pakete, st, eigen}] – pro Kunde/Objekt eine Zeile mit eigener Anzahl
    (kleine − / + Zähler im Feld Auftrag – Beschreibung). Das Total steht in o.kartons / o.pakete; Zeilen "nicht vor Ort" zählen nicht mit.
@@ -171,8 +198,8 @@ const ladList=o=>o.ladung.filter(x=>x.txt||ladTxt(x)).map(x=>(x.txt||'Weitere Po
 function ladTotal(o){for(const k of Object.keys(CNT)){const s=o.ladung.reduce((a,x)=>a+(ladAus(x)?0:parseInt(x[k],10)||0),0);o[k]=s?String(s):''}}
 function ladSync(o,x){if(!x||!x.nr)return;for(const y of Object.values(L.orders))if(y.nr===x.nr&&y.art!=='Abholung'&&y.status!=='abgeschlossen'){let ch=false;
 if(x.st!=='fehlt')for(const k of Object.keys(CNT)){const n=String(x[k]||'').trim();if(n&&String(y[k]||'').trim()!==n){y[k]=n;ch=true}}
-if(y.materialTyp==='Fachmarkt'&&x.st){const d=x.st==='ok'?(o.datum||iso(new Date())):'';if((y.abholDatum||'')!==d){y.abholDatum=d;ch=true}}
-if(ch)save(y)}}
+if(imMarkt(y)&&x.st&&!y.abholHand){const d=x.st==='ok'?istTag(o):'';if((y.abholDatum||'')!==d){y.abholDatum=d;ch=true}}
+if(ch)saveAuto(y)}}
 const ladStep=(i,x,k)=>`<div class="kart sm"><button class="btn ghost" data-act="ladK" data-f="ladung.${i}.${k}" data-v="-1" aria-label="Ein ${CNT[k][0]} weniger">−</button><input type="number" inputmode="numeric" min="0" data-f="ladung.${i}.${k}" value="${esc(x[k]||'')}" placeholder="0" aria-label="Anzahl ${CNT[k][1]}"><button class="btn ghost" data-act="ladK" data-f="ladung.${i}.${k}" data-v="1" aria-label="Ein ${CNT[k][0]} mehr">+</button><span class="kl">${CNT[k][1]}</span></div>`;
 const ladStBtn=(i,x,s,t)=>`<button class="btn ghost lst ${s}${x.st===s?' on':''}" data-act="ladSt" data-v="${i}" data-s="${s}" aria-pressed="${x.st===s}">${t}</button>`;
 function ladHtml(o,closed){return`<div class="lad">${o.ladung.map((x,i)=>`<div class="ladr${x.st?' '+x.st:''}"><div class="ladt">${x.eigen&&!closed?`<input data-f="ladung.${i}.txt" value="${esc(x.txt)}" placeholder="Kunde / Objekt und was eingeladen wird" autocomplete="off">`:esc(x.txt)||'<span class="mut">–</span>'}</div>
@@ -351,6 +378,9 @@ if(t){const v=JSON.parse(t);if(v&&typeof v==='object')L.katalog={material:Array.
 const timers={};
 function save(o,quick){o.geaendert=new Date().toISOString();L.orders[o.id]=o;L.dirty[o.id]=1;persist();clearTimeout(timers.s);
 timers.s=setTimeout(syncAll,quick?100:1500);if(auth==='ok')setSync('busy')}
+/* Version 57: Anzahl oder Abholdatum übernommen – für den Abgleich am PC gilt der Auftrag weiter als «in der App unverändert»,
+   damit er mitzieht, wenn der Termin im Kalender noch verschoben wird */
+function saveAuto(o){const u=!!o.kalSync&&o.geaendert===o.kalSync;save(o);if(u){o.kalSync=o.geaendert;persist()}}
 /* Nicht mitten im Tippen neu zeichnen */
 function softRender(){const a=document.activeElement;if(view==='order'&&a&&a.matches&&a.matches('input,textarea,select'))return;if($('#ov').classList.contains('on'))return;render()}
 addEventListener('online',()=>syncAll());
@@ -405,7 +435,7 @@ const kOrd=o=>{if(o.art!=='Abholung'||o.ordner!==abhDir())return o.ordner||'';if
 const f=o.nr&&Object.values(L.orders).find(x=>x.id!==o.id&&x.art!=='Abholung'&&x.nr===o.nr&&x.ordner);return f?f.ordner:o.ordner};
 /* Im gemeinsamen Ordner darf kein Rapport einen anderen überschreiben: zweite Abholung mit gleichem Tag und Namen → « 2» im Dateinamen.
    Die Nummer wird beim ersten Ablegen fest beim Auftrag gespeichert (o.pdfNr), damit sie sich später nicht verschiebt. */
-function abhNr(o){if(o.art!=='Abholung'||o.ordner!==abhDir())return 1;if(o.pdfNr)return o.pdfNr;const k=x=>(x.datum||'')+'|'+nameVn(x),used=new Set();
+function abhNr(o){if(o.art!=='Abholung'||o.ordner!==abhDir())return 1;if(o.pdfNr)return o.pdfNr;const k=x=>rTag(x)+'|'+nameVn(x),used=new Set();
 for(const x of Object.values(L.orders))if(x.id!==o.id&&x.art==='Abholung'&&x.ordner===o.ordner&&k(x)===k(o))used.add(x.pdfNr||(x.status==='abgeschlossen'?1:0));
 let n=1;while(used.has(n))n++;return n}
 const fixNr=o=>{if(o.art==='Abholung'&&o.ordner===abhDir()&&!o.pdfNr)o.pdfNr=abhNr(o)};
@@ -423,10 +453,12 @@ const fDu=(o,f)=>Math.min(f.du||0,o.duschen.length);
 const duNm=(o,j)=>{const d=duList(o)[j];return d?(String(d.name||'').trim()||'Dusche '+d.nr):''};
 const safeNm=s=>String(s).replace(/[\\/:*?"<>|#%]+/g,' ').replace(/\s+/g,' ').trim().replace(/[. ]+$/,'');
 function fotoNames(o){const cnt={},m={};for(const f of o.fotos){if(f.od)continue;const du=f.du!=null&&multiDu(o)?safeNm(duNm(o,fDu(o,f))):'';
-const k=f.typ+(f.vid?' video':''),ck=du+'|'+k;cnt[ck]=(cnt[ck]||0)+1;m[f.id]=`${du?du+'/':''}${o.datum} ${nameVn(o)}${sfx(o)}${du?' '+du:''} ${k} ${cnt[ck]}.${f.vid?f.ext||'mov':'jpg'}`}return m}
+const k=f.typ+(f.vid?' video':''),ck=du+'|'+k;cnt[ck]=(cnt[ck]||0)+1;m[f.id]=`${du?du+'/':''}${rTag(o)} ${nameVn(o)}${sfx(o)}${du?' '+du:''} ${k} ${cnt[ck]}.${f.vid?f.ext||'mov':'jpg'}`}return m}
 const fType=f=>f.vid?f.mime||'video/quicktime':'image/jpeg';
 const nVid=o=>o.fotos.filter(f=>f.vid).length;
-const fotoUp=(o,f,nm)=>!!f.od||(!!o.ordner&&f.up===o.ordner+'/'+nm[f.id]);
+/* Version 57: Ein Foto, das schon im Kundenordner liegt, wird nicht nochmals hochgeladen, nur weil sich der Tag im Dateinamen geändert hat */
+const ohneTag=p=>String(p||'').replace(/\/\d{4}-\d{2}-\d{2} (?=[^\/]*$)/,'/');
+const fotoUp=(o,f,nm)=>!!f.od||(!!o.ordner&&ohneTag(f.up)===ohneTag(o.ordner+'/'+nm[f.id]));
 /* Fotos sofort in den Kundenordner hochladen (ohne Abschliessen) */
 async function upFotos(o){if(!o.fotos.length)return;if(!await ensureOrdner(o))return;fixNr(o);save(o);
 const nm=fotoNames(o),t=Date.now();let n=0;
@@ -443,7 +475,8 @@ const ib=await internBlob(o);if(ib)await outAdd({key:o.id+'|intern',oid:o.id,t:t
 const nm=fotoNames(o);
 for(const f of o.fotos){if(fotoUp(o,f,nm))continue;const b=await fotoBlob(f);if(!b)continue;
 await outAdd({key:o.id+'|'+f.id,oid:o.id,t:t+n,path:o.ordner+'/'+nm[f.id],blob:b,type:fType(f),label:nm[f.id],foto:f.id,ab:1});n++}
-o.ablage={status:'wartet',n,ok:0,zeit:new Date().toISOString()};save(o,true);await refreshOutSum();render();
+o.ablage={status:'wartet',n,ok:0,zeit:new Date().toISOString()};if(imMarkt(o))o.ablage.mat=matOrt(o);   /* Version 57: was im abgelegten Rapport zur Ware steht */
+save(o,true);await refreshOutSum();render();
 if(auth!=='ok')toast('Gespeichert – wird nach der Microsoft-Anmeldung abgelegt');else if(!online())toast('Gespeichert – wird hochgeladen, sobald Internet da ist');
 processOutbox()}
 
@@ -605,7 +638,7 @@ ${inp('vgnr','Vg.-Nr. Ware',o.vgnr)}${inp('abnr','AB-Nummer (Auftragsbestätigun
 ${o.art==='Ausmass'?'':o.art==='Abholung'?(hasLad(o)?'':cntKeys(o).map(k=>inp(k,`Anzahl ${CNT[k][1]} (eingeladen)`,o[k],'type="number" inputmode="numeric" min="0" placeholder="0"')).join(''))
 :`<label>Materialstandort<select data-f="materialTyp">${MATORT.map(([v,l])=>`<option value="${v}" ${o.materialTyp===v?'selected':''}>${v==='Lager'?esc(lager()):l}</option>`).join('')}</select></label>
 ${cntKeys(o).map(k=>{const n=String(o[k]||'').trim()?'':cntOf(o,k);return inp(k,'Anzahl '+CNT[k][1],o[k],`type="number" inputmode="numeric" min="0" placeholder="${n?'von der Abholung: '+esc(n):'falls bekannt'}"`)}).join('')}
-${o.materialTyp==='Fachmarkt'?`${inp('abholDatum','Abgeholt am (leer = Datum vom Einsatz Abholung)',o.abholDatum,'type="date"')}<label class="full">Fachmarkt (Name und Adresse)<textarea data-f="materialort" style="min-height:84px" placeholder="z. B. Hornbach 756&#10;Obfelderstrasse 37&#10;8910 Affoltern am Albis">${esc(o.materialort)}</textarea></label>`:''}`}
+${o.materialTyp==='Fachmarkt'?`${inp('abholDatum','Abgeholt am (leer = Tag der Abholung aus der App)',abgeholt(o).d,`type="date" max="${hTag()}"`)}<label class="full">Fachmarkt (Name und Adresse)<textarea data-f="materialort" style="min-height:84px" placeholder="z. B. Hornbach 756&#10;Obfelderstrasse 37&#10;8910 Affoltern am Albis">${esc(o.materialort)}</textarea></label>`:''}`}
 <label class="full">Auftrag – Beschreibung<textarea data-f="beschreibung">${esc(o.beschreibung)}</textarea></label>
 <label class="full">Auftrag – Anweisungen<textarea data-f="anweisungen">${esc(o.anweisungen)}</textarea></label>
 <div class="full row"><button class="btn" data-act="edit">Fertig</button><span class="grow"></span><button class="btn ghost" data-act="delOrder">${IC.x} Einsatz löschen</button></div></div>`;
@@ -622,9 +655,10 @@ cols=`<div><h2>Einsatz</h2>${kv('Auftragsart','Abholung')}${kv('Hersteller',esc(
 else{   // links der Einsatz, rechts Kunde / Objektadresse
 const ab=abhOf(o),mo=matOrt(o),kt=kartTxt(o);
 const openBtn=(x,t)=>x?` <button class="lnk" data-act="open" data-id="${esc(x.id)}">${t}</button>`:'';
-const mat=kv('Materialstandort',(mo?esc(mo):'<span class="mut">noch offen</span>')
+const mat=kv('Materialstandort',(mo?`<span class="v" id="matOrt"${!closed&&imMarkt(o)&&abgeholt(o).weg?' hidden':''}>${esc(mo)}</span>`:'<span class="mut">noch offen</span>')
++(imMarkt(o)&&!closed?`<label class="abam">Abgeholt am<input type="date" data-f="abholDatum" value="${esc(abgeholt(o).d)}" max="${hTag()}"></label>`:'')
 +(closed?(kt?` · <b>${esc(kt)}</b>`:''):`<div class="karts">${cntKeys(o).map(k=>stepHtml(o,k)).join('')}</div>`)
-+(o.materialTyp==='Fachmarkt'&&ab?`<div class="abd">${openBtn(ab,'Einsatz Abholung öffnen')}</div>`:''));
++(imMarkt(o)&&ab?`<div class="abd">${openBtn(ab,'Einsatz Abholung öffnen')}</div>`:''));
 const kon=[esc(o.kontakt),telA(o.kontaktTel)].filter(Boolean).join(' · ');
 cols=`<div><h2>Einsatz</h2>${kv('Auftragsart',esc(o.art))}${kv('Hersteller',esc(o.hersteller)||'Direktauftrag')}${nums}${kv('Modell',esc(o.modell)||'<span class="mut">noch offen</span>')}${o.art==='Ausmass'?'':mat}</div>
 <div><h2>Kunde / Objektadresse</h2>${kv('Name',esc(full(o))||'–')}${kv('Adresse',adrHtml(adr))}${kv('Telefon',telA(k.tel))}${kv('E-Mail',mailA(k.email))}${kv('Kontaktperson',kon)}${pdfBox(o)}</div>`}
@@ -850,19 +884,20 @@ function duAddModal(){modal(`<h2>Weitere Dusche</h2><p class="mut" style="margin
 async function dropOrder(o){for(const f of o.fotos)idb.del(f.id);for(const[k,x]of await idb.all('out'))if(x.oid===o.id)await idb.del(k,'out');
 delete L.orders[o.id];delete L.dirty[o.id];if(L.meta[o.id])L.gone[o.id]=1;idb.del(baseKey(o.id));persist();await refreshOutSum()}
 function duCopy(o){const base=o.teilVon||o.id,k=famOf(o).reduce((s,x)=>s+1+x.duschen.length,0)+1,n=blank();
-for(const f of['nr','datum','zeitVon','zeitBis','art','kontakt','kontaktTel','auftragsnr','meldungsnr','abnr','hersteller','materialTyp','materialort','abholDatum','kartons','glaeser','pakete','beschreibung','anweisungen','ordner','ordnerNeu','bestellnr','bestelldaten','vgnr'])n[f]=o[f];
+for(const f of['nr','datum','istDatum','startTag','zeitVon','zeitBis','art','kontakt','kontaktTel','auftragsnr','meldungsnr','abnr','hersteller','materialTyp','materialort','abholDatum','abholHand','kartons','glaeser','pakete','beschreibung','anweisungen','ordner','ordnerNeu','bestellnr','bestelldaten','vgnr'])n[f]=o[f];
 n.kunde=Object.assign({},o.kunde);n.abhol=Object.assign({},o.abhol);n.id=base+'-d'+k;while(L.orders[n.id])n.id+='x';n.teil='Dusche '+k;n.teilVon=base;
 if(!o.teil&&o.status!=='abgeschlossen'){o.teil='Dusche 1';save(o)}
 save(n);return n}
 function missing(o){const m=[];const a=o.aufwand;if(o.art==='Abholung'){if(!kartTxt(o))m.push('Anzahl Kartons (im Reiter Einsatz)');return m}   // Abholung ist pauschal: nur die Kartons
 if(!a.ankunft||!a.ende)m.push('Arbeitszeit (Ankunft und Fertig)');
 const dl=duList(o);for(const u of dl){const sx=dl.length>1?` (Dusche ${u.nr})`:'';if(!String(u.taetigkeiten||'').trim())m.push('Tätigkeiten'+sx);if(!u.loesung)m.push('Lösung'+sx);const mo=u.material.filter(matOffen).length;if(mo)m.push(`Material${sx}: ${mo===1?'1 Teil':mo+' Teile'} noch nicht angetippt (gebraucht oder zurück ans Lager)`)}if(!o.bezahlung)m.push('Bezahlung');
+if(imMarkt(o)&&!abgeholt(o).weg)m.push('Abholdatum der Ware (im Reiter Einsatz)');
 if(o.folge.includes(FEHLER)&&!String(o.nochTun||'').trim())m.push('Anmerkung zur Fehlermeldung');if(o.art==='Ausmass'){if(!o.fotos.some(f=>f.typ==='vorher'&&!f.vid))m.push('Vorher-Foto')}else if(!o.fotos.some(f=>f.typ==='nachher'&&!f.vid))m.push('Nachher-Foto');if(!o.kunde.name)m.push('Kundenname');return m}
 function folderBox(o){const f=o.ordner;const shown=f?f.split('/').slice(-2).join(' / '):'';
 return`<div class="mut">Ablage in OneDrive</div><div class="folder"><code id="fold">${f?esc(shown):(auth==='ok'?'wird gesucht…':esc(L.cfg.kundenPfad+' / '+folderName(o)))}</code>${auth==='ok'?'<button class="btn plain" data-act="pickFolder">Ordner ändern</button>':''}</div>`}
 function tabRapport(o){const c=calc(o),done=o.status==='abgeschlossen',miss=missing(o),isAb=o.art==='Abholung';
 const sum=`<div class="sum">${o.art==='Abholung'?kv('Abholort',[o.abhol.name,abhAdr(o).join(', ')].filter(Boolean).map(esc).join('<br>')):kv('Kunde',esc(full(o))+(o.kunde.strasse?'<br>'+esc(o.kunde.strasse)+', '+esc(clean(o.kunde.plz+' '+o.kunde.ort)):''))}
-${kv('Auftrag',esc(o.art)+(o.teil?' · '+esc(o.teil):'')+(o.modell?' · '+esc(o.modell):''))}${isAb?kv('Eingeladen',esc(kartTxt(o))+(hasLad(o)?'<br>'+ladList(o).map(esc).join('<br>'):'')):''}
+${kv('Auftrag',esc(o.art)+(o.teil?' · '+esc(o.teil):'')+(o.modell?' · '+esc(o.modell):''))}${kv(isAb?'Abgeholt am':'Datum',`<span class="v" id="sumDat">${esc(dFull(rTag(o)))}</span>${done&&o.geplant?` <span class="mut">(geplant war ${esc(dShort(o.geplant.datum))})</span>`:''}`)}${isAb?kv('Eingeladen',esc(kartTxt(o))+(hasLad(o)?'<br>'+ladList(o).map(esc).join('<br>'):'')):''}
 ${isAb?'':kv('Arbeitszeit',esc(ivs(o).filter(iv=>iv.von).map(iv=>iv.von+'–'+(iv.bis||'…')).join(', '))+(o.aufwand.ankunft?' · ':'')+hf(c.arbH))}
 ${duList(o).map((u,j,all)=>(all.length>1?`<h3 class="dsum">${esc(u.label)}</h3>`:kv('Dusche',esc(u.name)))+kv('Lösung',esc(u.loesung))+kv('Tätigkeiten',u.taetigkeiten?'<span class="txt">'+esc(u.taetigkeiten)+'</span>':'')
 +kv('Dienstleistungen',u.dienst.filter(m=>m.bez||m.code).map(m=>`${esc(m.menge||1)} × ${esc(m.bez||m.code)}`).join('<br>'))
@@ -873,7 +908,8 @@ if(done){const ab=o.abgeschlossen||{};const zt=ab.zeit?new Date(ab.zeit):null;co
 const st=!a?'<p class="mut">Noch nicht abgelegt.</p>':wait.length?`<div class="upl">${wait.map(x=>`<div><i></i>${esc(x)}</div>`).join('')}</div><p class="note">${auth!=='ok'?'Wartet auf die Microsoft-Anmeldung.':!online()?'Wartet auf Internet – wird automatisch hochgeladen.':'Wird hochgeladen…'}</p>`
 :`<div class="upl"><div class="ok"><i></i>${a.n} ${a.n===1?'Datei':'Dateien'} in OneDrive abgelegt${a.fertig?', '+dShort(iso(new Date(a.fertig))):''}</div></div>`;
 return`<div class="donebox"><h2>✓ Rapport abgeschlossen</h2><p style="margin:0 0 8px">${zt?`Am ${dShort(iso(zt))} um ${pad(zt.getHours())}:${pad(zt.getMinutes())}`:''}${isAb?'':(zt?', ':'')+(ab.mitUnterschrift?'mit Unterschrift':'ohne Unterschrift')}.</p>
-${folderBox(o)}<div class="mut">Dateiname</div><p style="margin:2px 0 10px;font-weight:600">${esc(pdfName(o))}</p>${internDa(o)?`<p class="note" style="margin:-4px 0 10px">Dazu, nur für Sie: ${esc(internName(o))}</p>`:''}${st}
+<div class="mut">Datum im Rapport</div><div class="folder"><code>${istLbl(o)} ${esc(dFull(o.datum))}${imMarkt(o)?'<br>Ware '+esc(matOrt(o).replace(/^./,c=>c.toLowerCase())):''}</code><button class="btn plain" data-act="datOpen">Datum ändern</button></div>
+${folderBox(o)}<div class="mut">Dateiname</div><p style="margin:2px 0 10px;font-weight:600">${esc(pdfName(o))}</p>${internDa(o)?`<p class="note" style="margin:-4px 0 10px">Dazu, nur für Sie: ${esc(internName(o))}</p>`:''}${o.pdfAlt&&o.pdfAlt!==pdfName(o)?`<p class="note" style="margin:-4px 0 10px">Der frühere Rapport «${esc(o.pdfAlt)}» liegt noch im Kundenordner.</p>`:''}${st}
 ${isAb?'':`<div class="sendbox"><button class="btn big" data-act="sendOpen">${IC.mail} Rapport an Endkunde senden</button>${versandHtml(o)}</div>`}
 <div class="row" style="margin-top:10px"><button class="btn big ${isAb?'':'plain'}" data-act="reablage">${IC.cloud} ${a?'Erneut in OneDrive ablegen':'In OneDrive ablegen'}</button><button class="btn big ghost" data-act="sharePdf">${IC.doc} PDF ansehen / teilen</button></div></div>
 ${o.unterschrift&&o.unterschrift.png?`<h2>Unterschrift</h2><img class="sigimg" src="${esc(o.unterschrift.png)}" alt="Unterschrift"><p class="mut">${esc(o.unterschrift.name)}</p>`:''}
@@ -885,7 +921,7 @@ ${miss.length?`<div class="warn"><b>Noch nicht ausgefüllt:</b><ul>${miss.map(x=
 ${o.folge.includes(FEHLER)?`<div class="nochtun"><h3>Fehlermeldung Hersteller – was muss noch getan werden?</h3><textarea id="nochTun" data-f="nochTun" placeholder="z. B. Glas beschädigt geliefert, Ersatzglas beim Hersteller bestellt, Montage Seitenwand folgt" style="min-height:110px">${esc(o.nochTun)}</textarea></div>`:''}
 <p class="note">Für die Nachbearbeitung im Büro; steht auch im Rapport. Offene Punkte erscheinen in der Einsatzliste.</p>
 ${sigBox(o)}
-<h2>Abschliessen</h2>${folderBox(o)}<div class="row"><button class="btn big red" data-act="finish">${IC.pen} Abschliessen</button>${isAb?'':`<button class="btn big" data-act="finishSend">${IC.mail} Abschliessen und an Kunde senden</button>`}</div>
+<h2>Abschliessen</h2><div class="form istd"><label>${istLbl(o)}<input type="date" data-f="istDatum" value="${esc(istTag(o))}" max="${hTag()}"></label></div><p class="note" id="istNote" style="margin:4px 0 14px">${esc(istNote(o))}</p>${folderBox(o)}<div class="row"><button class="btn big red" data-act="finish">${IC.pen} Abschliessen</button>${isAb?'':`<button class="btn big" data-act="finishSend">${IC.mail} Abschliessen und an Kunde senden</button>`}</div>
 <p class="note">${isAb?'Danach wird das PDF erstellt und zusammen mit den Fotos im Kundenordner abgelegt.':'Geht mit oder ohne Unterschrift. Danach wird das PDF erstellt und zusammen mit den Fotos im Kundenordner abgelegt. Mit «Abschliessen und an Kunde senden» geht danach gleich das Fenster zum Versenden auf (E-Mail, Nachrichten, AirDrop).'}</p>`}
 /* ---------- Unterschrift direkt im Reiter Rapport (freiwillig) ---------- */
 /* Entwurf Unterschrift / Anmerkung je Einsatz: sofort auf dem Gerät gespeichert, damit nichts verloren geht,
@@ -979,17 +1015,25 @@ function getPath(o,p){return p.split('.').reduce((t,k)=>t==null?t:t[k],o)}
 $('#main').addEventListener('input',e=>{const el=e.target;
 if(el.id==='q'){L.ui.q=el.value;persist();const pos=el.selectionStart;renderList(true);const q=$('#q');q.focus();try{q.setSelectionRange(pos,pos)}catch(_){}return}
 if(el.dataset.sig&&cur()){sd(cur())[el.dataset.sig]=el.value;sigSave();return}
-const f=el.dataset.f;if(!f||!cur())return;const o=cur();setPath(o,f,el.value);if(f.startsWith('kunde.')&&o.ordnerNeu){o.ordner='';o.ordnerNeu=false}save(o);
+const f=el.dataset.f;if(!f||!cur())return;const o=cur();
+if((f==='istDatum'||f==='abholDatum')&&el.value>hTag())return;   // Zukunft: nicht übernehmen (Meldung bei «change»)
+setPath(o,f,el.value);if(f==='abholDatum'){o.abholHand=!!el.value;saveAuto(o)}
+if(f==='datum')o.istDatum=o.startTag='';   // geplanten Tag geändert
+if(f==='aufwand.ankunft'){if(!el.value)o.startTag='';else if(o.datum>=hTag())o.startTag=hTag()}
+if(f.startsWith('kunde.')&&o.ordnerNeu){o.ordner='';o.ordnerNeu=false}if(f!=='abholDatum')save(o);
 if(f==='dname'||/^duschen\.\d+\.name$/.test(f)){const t=document.querySelector('.dtab[aria-pressed="true"]');if(t)t.innerHTML=dLbl(duList(o)[Math.min(duSel[o.id]||0,o.duschen.length)].label)+(o.status==='abgeschlossen'?' ✓':'')}
 if(f.startsWith('kunde.'))delete akten[o.id];
 if(CNT[f]){if(el.value&&+el.value<0){o[f]='0';el.value='0';save(o)}kartSync(o)}
 if(/^ladung\.\d+\.(kartons|glaeser|pakete)$/.test(f)){if(el.value&&+el.value<0){setPath(o,f,'0');el.value='0'}ladTotal(o);ladSync(o,o.ladung[+f.split('.')[1]]);save(o);ladShow(o)}
 {const mm=/^((?:duschen\.\d+\.)?material\.\d+)\.(nr|bez|menge|einheit)$/.exec(f);if(mm){const r=getPath(o,mm[1]);if(mm[2]==='menge'&&r.st&&num(el.value)>0){r.st='';delete r.vor;save(o)}matShow(o,mm[1],true)}}   // Version 56
 if(f.startsWith('aufwand.'))updAufwand(o);
+if(f==='abholDatum'){const t=$('#matOrt');if(t){t.textContent=matOrt(o);t.hidden=abgeholt(o).weg}}
+if(f==='istDatum'){const n=$('#istNote'),s=$('#sumDat');if(n)n.textContent=istNote(o);if(s)s.textContent=dFull(istTag(o))}
 if(f==='nr'||f==='kunde.name'||f==='kunde.vorname')renderHeader();
 if((f==='art'||f==='materialTyp')&&edit)render();
 if(f==='dname'||/^duschen\.\d+\.name$/.test(f)){const j=f==='dname'?0:+f.split('.')[1]+1,t=document.querySelector(`.dtab[data-v="${j}"]`);if(t)t.innerHTML=dLbl(duList(o)[j].label)}});
 $('#main').addEventListener('change',e=>{const el=e.target;const f=el.dataset.f;if(!f||!cur())return;const o=cur();
+if(f==='istDatum'||f==='abholDatum'){const z=el.value>hTag();if(z||!el.value)el.value=f==='istDatum'?istTag(o):abgeholt(o).d;if(z)toast('Der Tag liegt in der Zukunft – bitte den Tag wählen, an dem es wirklich war')}
 const q=/^((?:duschen\.\d+\.)?material\.\d+)\.menge$/.exec(f);if(q){const r=getPath(o,q[1]);if(r&&mtNull(r)&&r.st!=='lager'){mtSet(r,0);save(o)}matShow(o,q[1])}
 const m=/^((?:duschen\.\d+\.)?material)\.(\d+)\.nr$/.exec(f);if(m&&el.value){const known=matCatalog().find(x=>nrm(x.nr)===nrm(el.value)&&x.bez);const row=getPath(o,m[1])[+m[2]];if(known&&row&&!row.bez){row.bez=known.bez;if(!row.einheit)row.einheit=known.einheit;save(o);render()}}});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;const a=b.dataset.act,v=b.dataset.v,o=cur();
@@ -1018,7 +1062,7 @@ case'duGo':curId=v;duSel[v]=+b.dataset.j||0;tab='arbeiten';edit=false;render();s
 case'duDelEigen':{const base=L.orders[o.teilVon],t=o.teil||'Dusche';
 ask(`${t} löschen?`,`Der eigene Rapport für ${esc(t)}${o.dname?' ('+esc(o.dname)+')':''} wird mit Zeiten, Arbeiten und Fotos gelöscht.${o.status==='abgeschlossen'?' Das bereits abgelegte PDF im Kundenordner bleibt erhalten.':''}`,'Löschen',async()=>{
 await dropOrder(o);renumFam(base);if(base){curId=base.id;duSel[base.id]=0;tab='arbeiten'}else view='list';render();syncAll();toast(t+' gelöscht')});break}
-case'now':setPath(o,b.dataset.f,nowHM());save(o);render();break;
+case'now':setPath(o,b.dataset.f,nowHM());if(b.dataset.f==='aufwand.ankunft'){o.startTag=hTag();o.istDatum=''}save(o);render();break;
 case'set':setPath(o,b.dataset.f,v);save(o);render();break;
 case'pick':setPath(o,b.dataset.f,getPath(o,b.dataset.f)===v?'':v);save(o);render();break;
 case'catOpen':catModal(b.dataset.f);break;
@@ -1034,7 +1078,7 @@ save(o);matShow(o,p);break}
 case'teilOpen':if(o)teileOpen(o,b.dataset.f);break;
 case'teilNimm':teileNimm(+v);break;
 case'delRow':getPath(o,b.dataset.f).splice(+v,1);save(o);render();break;
-case'tStart':{const a2=o.aufwand;if(!a2.ankunft)a2.ankunft=nowHM();save(o);render();break}
+case'tStart':{const a2=o.aufwand;if(!a2.ankunft){a2.ankunft=nowHM();o.startTag=hTag();o.istDatum=''}save(o);render();break}
 case'tStop':{const a2=o.aufwand,w=a2.weitere;if(w.length)w[w.length-1].bis=nowHM();else a2.ende=nowHM();save(o);render();break}
 case'folge':{const i=o.folge.indexOf(v);if(i<0)o.folge.push(v);else o.folge.splice(i,1);save(o);render();
 if(v===FEHLER&&i<0){const t=$('#nochTun');if(t){t.scrollIntoView({block:'center',behavior:'smooth'});t.focus({preventScroll:true})}}break}
@@ -1067,13 +1111,15 @@ case'finish':{const m=missing(o);if(m.length)ask('Trotzdem abschliessen?','Noch 
 case'sigClear':{const s=sd(o);delete s.png;delete s.ok;sigSave();const c=$('#sig');if(c)c.getContext('2d').clearRect(0,0,c.width,c.height);sigRefresh(s);break}
 case'ladK':{if(!o)break;const f=b.dataset.f,n=Math.max(0,(parseInt(getPath(o,f),10)||0)+(+v));setPath(o,f,String(n));ladTotal(o);ladSync(o,o.ladung[+f.split('.')[1]]);save(o);const y=scrollY;render();scrollTo(0,y);break}
 case'ladAdd':{if(!o)break;o.ladung.push({txt:'',nr:'',kartons:'',glaeser:'',pakete:'',st:'',eigen:true});save(o);const y=scrollY;render();scrollTo(0,y);const t=document.querySelector(`[data-f="ladung.${o.ladung.length-1}.txt"]`);if(t)t.focus();break}
-case'ladSt':{if(!o)break;const x=o.ladung[+v];if(!x)break;const s=b.dataset.s;x.st=x.st===s?'':s;ladTotal(o);ladSync(o,x);save(o);const y=scrollY;render();scrollTo(0,y);break}
+case'ladSt':{if(!o)break;const x=o.ladung[+v];if(!x)break;const s=b.dataset.s;x.st=x.st===s?'':s;if(x.st==='ok'&&o.datum>=hTag())o.startTag=hTag();/* heute wird geladen, auch wenn später geplant */ladTotal(o);ladSync(o,x);save(o);const y=scrollY;render();scrollTo(0,y);break}
 case'ladDel':{if(!o)break;const i=+v,x=o.ladung[i];if(!x)break;const del=()=>{o.ladung.splice(i,1);ladTotal(o);save(o);const y=scrollY;render();scrollTo(0,y)};
 if(x.eigen&&!x.txt&&!ladTxt(x))del();else ask('Zeile entfernen?',`«${esc(x.txt||'Weitere Position')}» wird aus der Ladeliste genommen. Der Auftrag selbst bleibt bestehen.`,'Entfernen',del);break}
 case'kart':{const k=b.dataset.f;if(!o||!CNT[k])break;const n=Math.max(0,(parseInt(cntOf(o,k),10)||0)+(+v));o[k]=String(n);save(o);kartSync(o);const y=scrollY;render();scrollTo(0,y);break}
 case'sigOk':{const s=sd(o);if(!s.png){toast('Bitte zuerst im weissen Feld unterschreiben');break}s.ok=true;sigSave();sigRefresh(s);toast('Unterschrift übernommen');break}
-case'reopen':ask('Rapport wieder öffnen?','Der Einsatz wird wieder bearbeitbar.'+(o.unterschrift&&o.unterschrift.png?' Die Unterschrift wird entfernt und muss neu eingeholt werden.':'')+' Bereits abgelegte Dateien in OneDrive bleiben, bis Sie erneut abschliessen.','Wieder öffnen',()=>{const u=o.unterschrift;if(u){sigDraft[o.id]={name:u.name,email:u.email,bemerkung:u.bemerkung};sigSave()}o.status='offen';o.unterschrift=null;o.abgeschlossen=null;save(o);render()});break;
+case'reopen':ask('Rapport wieder öffnen?','Der Einsatz wird wieder bearbeitbar.'+(o.unterschrift&&o.unterschrift.png?' Die Unterschrift wird entfernt und muss neu eingeholt werden.':'')+' Bereits abgelegte Dateien in OneDrive bleiben, bis Sie erneut abschliessen.','Wieder öffnen',()=>{const u=o.unterschrift;if(u){sigDraft[o.id]={name:u.name,email:u.email,bemerkung:u.bemerkung};sigSave()}if(o.ablage)o.pdfAlt=pdfName(o);if(o.geplant){o.datum=o.geplant.datum;o.zeitVon=o.geplant.von;o.zeitBis=o.geplant.bis;delete o.geplant}o.status='offen';o.unterschrift=null;o.abgeschlossen=null;save(o);render()});break;
 case'reablage':{const blob=await pdfBlob(o);if(blob)await ablegen(o,blob);break}
+case'datOpen':datOpen(o);break;
+case'datOk':await datOk(o);break;
 case'sharePdf':sharePdf(o);break;
 case'shareNow':close();shareNow(false);break;
 case'pickFolder':pickFolder(o);break;
@@ -1113,9 +1159,31 @@ modal(`<h2>Microsoft / OneDrive</h2>${acc}
 <div class="row" style="margin-top:16px"><span class="note" style="margin:0">App-Version ${APPV}</span><span class="grow"></span><button class="btn ghost" data-act="close">Abbrechen</button><button class="btn" data-act="saveSettings">Speichern</button></div>`,'wide')}
 
 /* ---------- Abschliessen und PDF ---------- */
-async function finish(sig){const o=cur();/* Version 53: früher erledigt als geplant (z. B. Ware schon eine Woche vor der Montage abgeholt) -> Einsatz auf heute, mit Ankunft/Ende als Zeit; der Kalender am PC zieht nach */{const t=iso(new Date());if(o.datum&&o.datum>t){o.datum=t;const a=o.aufwand||{};if(/^\d{1,2}:\d{2}$/.test(a.ankunft||'')){o.zeitVon=a.ankunft;if(/^\d{1,2}:\d{2}$/.test(a.ende||''))o.zeitBis=a.ende}}}o.unterschrift=sig;o.status='abgeschlossen';o.abgeschlossen={zeit:new Date().toISOString(),mitUnterschrift:!!(sig&&sig.png)};
+async function finish(sig){const o=cur();
+setIst(o,istTag(o));   // Version 53/57: an einem anderen Tag erledigt als geplant -> der Einsatz bekommt den echten Tag
+o.unterschrift=sig;o.status='abgeschlossen';o.abgeschlossen={zeit:new Date().toISOString(),mitUnterschrift:!!(sig&&sig.png)};
 {const a=o.aufwand,w=a.weitere;if(w.length){const l=w[w.length-1];if(l.von&&!l.bis)l.bis=nowHM()}else if(!a.ende)a.ende=nowHM()}
-save(o,true);tab='rapport';render();scrollTo(0,0);const blob=await pdfBlob(o);if(blob)await ablegen(o,blob);return blob}
+save(o,true);tab='rapport';render();scrollTo(0,0);const blob=await pdfBlob(o);if(blob)await ablegen(o,blob);abhFolge(o);return blob}
+/* ---------- Version 57: Datum nach dem Abschliessen ändern (die Unterschrift bleibt) ---------- */
+function datOpen(o){const dt=(id,l,v)=>`<label>${l}<input type="date" id="${id}" value="${esc(v)}" max="${hTag()}"></label>`;
+modal(`<h2>Datum ändern</h2><p class="mut" style="margin-top:0">Im Rapport steht der Tag, an dem Sie es wirklich gemacht haben.</p>
+<div class="form istd">${dt('dmI',istLbl(o),o.datum)}${imMarkt(o)?dt('dmA','Ware abgeholt am',abgeholt(o).d):''}</div>
+<p class="note">Der Rapport wird neu erstellt und im Kundenordner abgelegt.${o.unterschrift&&o.unterschrift.png?' Die Unterschrift bleibt.':''}</p>
+<div class="row"><span class="grow"></span><button class="btn ghost" data-act="close">Abbrechen</button><button class="btn" data-act="datOk">Übernehmen</button></div>`)}
+async function datOk(o){const t=$('#dmI').value,ae=$('#dmA'),a=ae?ae.value:'';
+if(!gTag(t)||(a&&!gTag(a))){toast('Bitte einen Tag wählen, der nicht in der Zukunft liegt');return}
+const alt=pdfName(o),neuT=t!==o.datum,neuA=!!ae&&a!==abgeholt(o).d;close();if(!neuT&&!neuA)return;
+if(neuT){setIst(o,t);o.abgeschlossen=Object.assign({},o.abgeschlossen,{korr:new Date().toISOString()})}   // korr: der Kalender am PC zieht auch die Korrektur nach
+if(neuA){o.abholDatum=a;o.abholHand=!!a}
+if(o.ablage&&pdfName(o)!==alt)o.pdfAlt=alt;save(o,true);render();if(await neuAblegen(o))abhFolge(o)}
+/* Nach einer Korrektur neu erstellen und ablegen. Fotos liegen nur auf dem Gerät, das sie aufgenommen hat: fehlen hier welche, zuerst fragen –
+   sonst würde ein Rapport ohne Fotos den vollständigen ersetzen. */
+async function neuAblegen(o){const b=await pdfBlob(o);if(!b)return false;if(!b.fotoFehlt){await ablegen(o,b);return true}
+ask('Ohne Fotos ablegen?',`Auf diesem Gerät ${b.fotoFehlt===1?'fehlt 1 Foto':'fehlen '+b.fotoFehlt+' Fotos'} für «${esc(pdfName(o))}». Besser auf dem Gerät mit den Fotos im Reiter Rapport «Erneut in OneDrive ablegen» antippen. Das neue Datum ist schon gespeichert.`,'Trotzdem ablegen',()=>ablegen(o,b));return false}
+/* Abholung erst nach der Montage abgeschlossen oder ihr Tag korrigiert: im schon abgelegten Rapport der Montage steht noch der alte Stand */
+function abhFolge(o){if(o.art!=='Abholung')return;const nrs=new Set(hasLad(o)?o.ladung.filter(r=>r.st==='ok').map(r=>r.nr):[o.nr]);
+const ys=Object.values(L.orders).filter(y=>y.nr&&nrs.has(y.nr)&&imMarkt(y)&&y.status==='abgeschlossen'&&y.ablage&&y.ablage.mat!==matOrt(y));if(!ys.length)return;
+ask(ys.length===1?'Auch den anderen Rapport neu ablegen?':'Auch die anderen Rapporte neu ablegen?',`${ys.map(y=>`«${esc(pdfName(y))}»`).join('<br>')}<br>Neu steht dort «${esc(matOrt(ys[0]))}». Der bisherige Rapport im Kundenordner wird ersetzt, eine Unterschrift bleibt.`,'Neu ablegen',async()=>{for(const y of ys)if(!await neuAblegen(y))break})}
 async function pdfBlob(o){if(!window.jspdf){toast('PDF-Modul fehlt – App einmal mit Internet öffnen');return null}
 try{toast('PDF wird erstellt…');const d=await makePdf(o),b=d.output('blob');b.fotoFehlt=d.fotoFehlt||0;if(b.fotoFehlt)toast(fehltTxt(b.fotoFehlt));return b}catch(e){console.error(e);toast('PDF-Fehler: '+(e&&e.message||e));return null}}
 /* ---------- Interne Notiz (Version 56, Wunsch Toni) ----------
@@ -1135,7 +1203,7 @@ font(22,'bold',WINE);d.text('Interne Notiz',W-M,y+5,{align:'right'});y+=Math.max
 font(9.5);d.text('Nur für das Büro – nicht für den Kunden',W-M,y-2.4,{align:'right'});d.setDrawColor(62,166,200);d.setLineWidth(.8);d.line(M,y,W-M,y);y+=8;
 row('Kunde',[full(o),[k.strasse,clean(k.plz+' '+k.ort)].filter(Boolean).join(', ')].filter(Boolean).join('\n'));
 row('Auftrag',[o.nr,o.teil,o.art].filter(Boolean).join('  ·  '));row('Hersteller',o.hersteller);row('Modell',o.modell);
-row('Datum',dLong(o.datum)+(ab?`, abgeschlossen am ${dShort(iso(ab))} um ${pad(ab.getHours())}:${pad(ab.getMinutes())}`:''));
+row(o.art==='Abholung'?'Abgeholt am':'Datum',dLong(rTag(o))+(ab?`, abgeschlossen am ${dShort(iso(ab))} um ${pad(ab.getHours())}:${pad(ab.getMinutes())}`:''));
 const bem=String(o.bemerkung||'').trim();if(bem){sec('Bemerkung');font(10.5);for(const ln of d.splitTextToSize(bem,CW)){need(5.2);d.text(ln,M,y);y+=5}}
 const liste=(t,rows)=>{if(!rows.length)return;sec(t);d.setFillColor(232,243,248);d.rect(M,y-4.2,CW,6.6,'F');font(9,'bold',WINE);d.text('Art.-Nr.',M+2,y);d.text('Bezeichnung',M+46,y);d.text('Menge',W-M-2,y,{align:'right'});y+=6.5;
 for(const[nr,bez,n]of rows){font(10);const a=d.splitTextToSize(nr||'–',42),b=d.splitTextToSize(bez||'–',CW-74),h=Math.max(a.length,b.length)*4.5;need(h+2.5);d.text(a,M+2,y);d.text(b,M+46,y);d.text(n,W-M-2,y,{align:'right'});y+=h+1.2;d.setDrawColor(220,232,238);d.setLineWidth(.2);d.line(M,y-2.6,W-M,y-2.6);y+=1.3}};
@@ -1252,13 +1320,13 @@ y+=Math.max(21,LH);d.setDrawColor(...RED);d.setLineWidth(.8);d.line(M,y,W-M,y);y
 const k=o.kunde,A=o.abhol,isAb=o.art==='Abholung',half=(CW-8)/2,xR=M+half+8;font(11.5,'bold',WINE);d.text('Auftrag',M,y);d.text(isAb?'Abholort':'Kunde / Objekt',xR,y);y+=6.5;
 const y1=kvCol(xR,half,isAb?[['Name',A.name],['Adresse',abhAdr(o).join('\n')],['Telefon',telCH(A.tel)],['E-Mail',A.email],['Für Kunde',full(o)]]
 :[['Name',full(o)],['Adresse',[k.strasse,clean(k.plz+' '+k.ort)].filter(Boolean).join('\n')],['Telefon',telCH(k.tel)],['E-Mail',k.email],['Kontakt',[o.kontakt,telCH(o.kontaktTel)].filter(Boolean).join('\n')]],y);
-const y2=kvCol(M,half,[['Einsatz-Nr.',[o.nr,o.teil].filter(Boolean).join('  ·  ')],['Auftragsart',o.art],isAb?['Eingeladen',kartTxt(o)]:['Material',matTxt(o)],['Datum',dLong(o.datum)],['Debitor-Best.-Nr.',o.bestellnr],['Bestelldaten',o.bestelldaten],['Vg.-Nr. Ware',o.vgnr],['Auftrags-Nr.',o.auftragsnr],['Meldungs-Nr.',o.meldungsnr],['AB-Nr.',o.abnr],['Hersteller',ohneDS(o.hersteller)],['Modell',o.modell],['Dusche',multi?'':o.dname],['Lösung',multi?'':o.loesung],['Duschen',multi?String(dl.length):''],['Bezahlung',o.bezahlung]],y);
+const y2=kvCol(M,half,[['Einsatz-Nr.',[o.nr,o.teil].filter(Boolean).join('  ·  ')],['Auftragsart',o.art],isAb?['Eingeladen',kartTxt(o)]:['Material',matTxt(o)],[isAb?'Abgeholt am':'Datum',dLong(rTag(o))],['Debitor-Best.-Nr.',o.bestellnr],['Bestelldaten',o.bestelldaten],['Vg.-Nr. Ware',o.vgnr],['Auftrags-Nr.',o.auftragsnr],['Meldungs-Nr.',o.meldungsnr],['AB-Nr.',o.abnr],['Hersteller',ohneDS(o.hersteller)],['Modell',o.modell],['Dusche',multi?'':o.dname],['Lösung',multi?'':o.loesung],['Duschen',multi?String(dl.length):''],['Bezahlung',o.bezahlung]],y);
 y=Math.max(y1,y2)+1;
 if(o.beschreibung||hasLad(o)){sec('Auftrag');if(o.beschreibung)para(ohneDS(o.beschreibung));if(hasLad(o))para(ladList(o).map(t=>'• '+t).join('\n')+'\nTotal: '+(kartTxt(o)||'–'))}
 if(!isAb){   // Abholung ist pauschal: ohne Arbeitszeit
 sec('Arbeitszeit');need(16);
 const zs=ivs(o).filter(iv=>iv.von||iv.bis),z0=zs[0]||{},zN=zs[zs.length-1]||{};
-const cols=[['Datum',dShort(o.datum)||'–'],['Ankunft',z0.von||'–'],['Fertig',zN.bis||'–'],['Arbeitszeit total',hf(c.arbH)]];
+const cols=[['Datum',dShort(rTag(o))||'–'],['Ankunft',z0.von||'–'],['Fertig',zN.bis||'–'],['Arbeitszeit total',hf(c.arbH)]];
 const cw=CW/4,lst=cols.length-1;cols.forEach(([l,v],i)=>{font(8.5,'normal',GREY);d.text(l,M+i*cw,y);font(i===lst?12:11,i===lst?'bold':'normal',i===lst?WINE:INK);d.text(String(v),M+i*cw,y+5.5)});y+=11;
 if(zs.length>1){font(9,'normal',GREY);d.text('Arbeitszeiten: '+zs.map(iv=>`${iv.von||'?'}–${iv.bis||'?'}`).join(',  '),M,y);y+=5.5}}
 /* Ausgeführte Arbeiten – bei mehreren Duschen ein Abschnitt pro Dusche */
@@ -1323,7 +1391,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();if(neuAn&&!(view==='order'&&laeuft(cur())))aufHeute();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=56;
+const APPV=57;
 /* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung);
    nach dem Knopf «Aktualisieren» melden, dass neu geladen wurde */
 try{const pv=+localStorage.getItem('rapport-ac-appv')||0,rf=sessionStorage.getItem('rapport-ac-refresh');sessionStorage.removeItem('rapport-ac-refresh');
