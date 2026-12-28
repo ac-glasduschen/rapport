@@ -17,10 +17,10 @@ const CODES=[['ABHOLUNG','Abholung'],['AUSMASS','Ausmass'],['SCHADENAUFNAHME','S
 const EINH=['Stk','m','m²','Set','Pack','Tube','h','Pauschal'];
 const FOLGE=['Erledigt','Neuer Termin','Offerte','Bestellung','Lieferung','Fehlermeldung Hersteller'];
 const FEHLER='Fehlermeldung Hersteller';   // bei dieser Wahl öffnet sich das Feld "was muss noch getan werden" (nochTun)
-/* Auswahl der Dienstleistungen, Reihenfolge und Namen nach Wunsch Toni (Version 54). Elysion-Wasserfilter erst, wenn es dafür Aufträge gibt */
-const DIENST=['Abholung im Baumarkt','Schadenaufnahme','Silikonfugen ersetzen','Silikonfugen neu (ohne Ersetzen)',
-'Montage','Montage Eckdusche','Montage Nische','Montage Fünfeckdusche','Montage U-Lösung','Montage Runddusche','Montage Badewannenabtrennung','Montage Seitenwand alleinstehend','Montage Sonderlösung','Montage RenoDeco',
-'Sonderbohrung Mehraufwand','Demontage','Demontage Eckdusche','Demontage Nische / Seitenwand','Demontage Runddusche','Demontage U-Kabine','Entsorgung','Anfahrtspauschale'];
+/* Auswahl der Dienstleistungen, Namen nach Wunsch Toni; angezeigt wird alphabetisch (dienstCatalog sortiert, Version 55). Elysion-Wasserfilter erst, wenn es dafür Aufträge gibt */
+const DIENST=['Abholung im Baumarkt','Anfahrtspauschale','Demontage','Demontage Eckdusche','Demontage Nische / Seitenwand','Demontage Runddusche','Demontage U-Kabine','Entsorgung',
+'Montage Badewannenabtrennung','Montage Eckdusche','Montage Fünfeckdusche','Montage Nische','Montage RenoDeco','Montage Runddusche','Montage Seitenwand alleinstehend','Montage Sonderlösung','Montage U-Lösung',
+'Schadenaufnahme','Silikonfugen ersetzen','Silikonfugen neu (ohne Ersetzen)','Sonderbohrung Mehraufwand'];
 const codeVon=b=>(CODES.find(c=>c[1]===b)||[''])[0];   // Code der Hersteller-App bleibt unsichtbar in der Zeile gespeichert
 const GLAS=['ESG klar','ESG klar, eisenarm','ESG satiniert','ESG mit Beschichtung','VSG klar'];
 const DICKE=['6 mm','8 mm','10 mm','12 mm'];
@@ -714,7 +714,8 @@ allRows('material').slice().sort((a,b)=>String(a.bez).localeCompare(String(b.bez
 function dienstCatalog(){const seen=new Set(),out=[];const add=(code,bez,einheit,gr)=>{const x={code:String(code||''),bez:String(bez||''),einheit:'',gr};if(!x.bez&&!x.code)return;const k=rowKey('dienst',x);if(seen.has(k))return;seen.add(k);out.push(x)};
 /* Version 54 (Wunsch Toni): nur noch eine Liste, ohne «Katalog», «Dienstleistungen der Hersteller» und «Früher verwendet» */
 DIENST.forEach(b=>add(codeVon(b),b,'','Dienstleistungen'));
-((L.katalog||{}).dienst||[]).forEach(d=>d&&add(d.code,d.bez,d.einheit,'Dienstleistungen'));return out}
+((L.katalog||{}).dienst||[]).forEach(d=>d&&add(d.code,d.bez,d.einheit,'Dienstleistungen'));
+return out.sort((a,b)=>(a.bez||a.code).localeCompare(b.bez||b.code,'de'))}   // Version 55: alphabetisch, auch die Einträge aus katalog.json
 let pickItems=[];
 function catModal(k){const o=cur(),isM=k.endsWith('material'),all=isM?matCatalog():dienstCatalog();
 modal(`<h2>${isM?'Material':'Dienstleistung'} hinzufügen</h2><input id="cq" type="search" placeholder="${isM?'Art.-Nr. oder Bezeichnung suchen…':'Dienstleistung suchen…'}" autocomplete="off"><div class="pick" id="clist"></div>
@@ -1207,7 +1208,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=54;
+const APPV=55;
 /* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung);
    nach dem Knopf «Aktualisieren» melden, dass neu geladen wurde */
 try{const pv=+localStorage.getItem('rapport-ac-appv')||0,rf=sessionStorage.getItem('rapport-ac-refresh');sessionStorage.removeItem('rapport-ac-refresh');

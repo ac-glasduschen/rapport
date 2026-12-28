@@ -64,8 +64,9 @@
    Version 54: Rapport-PDF für den Endkunden neu: Auftrag links, Kunde rechts, Bezeichnungen fett; Techniker oben rechts, Einsatz-Nr. im Block Auftrag,
    Datum bei der Arbeitszeit; Telefonnummern +41 76 439 17 87; ohne «Duschservice»; «Auftragsstatus» statt «Weiteres Vorgehen»; keine leeren Fotostellen.
    Auswahl der Dienstleistungen neu geordnet (Schadenaufnahme, Montagen und Demontagen nach Art, Sonderbohrung Mehraufwand);
-   ohne «Dichtungen ersetzen», «Rollen ersetzen», «Katalog», «Dienstleistungen der Hersteller» und «Früher verwendet». */
-const VERSION = 'rapport-ac-54';
+   ohne «Dichtungen ersetzen», «Rollen ersetzen», «Katalog», «Dienstleistungen der Hersteller» und «Früher verwendet».
+   Version 55: Auswahl der Dienstleistungen alphabetisch; einzelne Zeile «Montage» entfernt (die Montagen nach Art bleiben). */
+const VERSION = 'rapport-ac-55';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg', './apple-maps.svg',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js', './drops.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
