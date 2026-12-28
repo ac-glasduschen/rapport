@@ -65,10 +65,13 @@
    Datum bei der Arbeitszeit; Telefonnummern +41 76 439 17 87; ohne «Duschservice»; «Auftragsstatus» statt «Weiteres Vorgehen»; keine leeren Fotostellen.
    Auswahl der Dienstleistungen neu geordnet (Schadenaufnahme, Montagen und Demontagen nach Art, Sonderbohrung Mehraufwand);
    ohne «Dichtungen ersetzen», «Rollen ersetzen», «Katalog», «Dienstleistungen der Hersteller» und «Früher verwendet».
-   Version 55: Auswahl der Dienstleistungen alphabetisch; einzelne Zeile «Montage» entfernt (die Montagen nach Art bleiben). */
-const VERSION = 'rapport-ac-55';
+   Version 55: Auswahl der Dienstleistungen alphabetisch; einzelne Zeile «Montage» entfernt (die Montagen nach Art bleiben).
+   Version 56: Material mit «Gebraucht» / «Zurück ans Lager» und Anzahl; bei eigenen Aufträgen Ersatzteile vom Lieferschein übernehmen (teile.js);
+   Bemerkung intern und Material zurück ans Lager als eigenes PDF «Interne Notiz» im Kundenordner; beim Öffnen und Anmelden die Aufträge von heute,
+   Suche über alle Tage; Rapport-PDF: Techniker auf der Höhe der Webadresse. */
+const VERSION = 'rapport-ac-56';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg', './apple-maps.svg',
-  './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js', './drops.js'];
+  './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js', './drops.js', './teile.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
 
 self.addEventListener('install', e => {

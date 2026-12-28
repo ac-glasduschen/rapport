@@ -226,6 +226,25 @@ fieldset:disabled{opacity:.75}
 .li{padding:8px 0;border-bottom:1px solid var(--line)}
 .li input{min-height:46px}
 .lines.d .lh,.lines.d .li{grid-template-columns:minmax(0,1fr) 90px 48px}
+/* Material: gebraucht / zurück ans Lager (Version 56) */
+.mats{display:grid;gap:10px}
+.mat{border:1px solid var(--line);border-left:5px solid #2fb36f;border-radius:14px;background:var(--card);padding:10px 8px 12px 12px}
+.mat.offen{border-left-color:#e0a72a}
+.mat.lager{border-left-color:#2f6690}
+.m1{display:grid;grid-template-columns:200px minmax(0,1fr) 44px;gap:8px;align-items:center}
+.m1 input{min-height:46px}
+.m1 .del{width:44px}
+.mat.lager .m1 input{color:var(--mut)}
+.m2{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:8px}
+.mst{display:inline-flex;flex-wrap:wrap;gap:8px}
+.mst .lst{min-height:44px;padding:0 14px;font-size:15px}
+.mn{display:inline-flex;align-items:center;gap:8px}
+.mn .kart.sm .btn{min-width:44px;min-height:44px}
+.mn .kart.sm input{width:56px;min-height:44px;font-size:17px}
+.mn .meh{width:64px;min-height:44px;padding:4px 6px;text-align:center}
+.mh{flex:1 1 190px;font-size:14px;line-height:1.35;color:var(--mut)}
+.mat.offen .mh{color:var(--warn);font-weight:600}
+@media(max-width:560px){.m1{grid-template-columns:minmax(0,1fr) 40px}.m1 .mbez{grid-column:1/-1;grid-row:2}.mh{flex-basis:100%}}
 .del{width:48px;height:46px;border:0;background:transparent;color:var(--mut);display:grid;place-items:center;border-radius:8px}
 .del:hover{background:var(--soft);color:var(--red)}
 .del svg{width:22px;height:22px}

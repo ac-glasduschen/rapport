@@ -84,6 +84,7 @@ const nameVn=o=>clean(`${o.kunde.name} ${o.kunde.vorname}`)||'Ohne Namen';
 const folderName=o=>{const k=o.kunde;return[clean(`${k.name} ${k.vorname}`),clean(k.strasse),clean(`${k.plz} ${k.ort}`)].filter(Boolean).join(', ').replace(/[. ]+$/,'')||'Ohne Namen'};
 const sfx=o=>(o.art==='Abholung'?' Abholung'+(n=>n>1?' '+n:'')(abhNr(o)):'')+(o.teil?' '+o.teil:'');   // Abholung, Montage und eigene Rapporte pro Dusche dürfen sich nicht überschreiben
 const pdfName=o=>`Rapport ${o.datum||iso(new Date())} ${nameVn(o)}${sfx(o)}.pdf`;
+const internName=o=>pdfName(o).replace(/^Rapport /,'Interne Notiz ');   // Version 56: eigenes PDF nur für Toni
 const stable=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.keys(x).sort().reduce((a,k2)=>(a[k2]=x[k2],a),{}):x);
 const short=a=>(ARTEN.find(x=>x[0]===a)||[a,a||'–'])[1];
 const kindHtml=a=>esc(short(a)).replace(/\n/g,'<br>');
@@ -103,6 +104,7 @@ for(const k of['material','dienst','fotos','folge'])if(!Array.isArray(o[k]))o[k]
 o.ladung=(Array.isArray(o.ladung)?o.ladung:[]).map(x=>Object.assign({txt:'',nr:'',kartons:'',glaeser:'',pakete:'',st:'',eigen:false},x||{}));
 if(!Array.isArray(o.aufwand.weitere))o.aufwand.weitere=[];
 o.duschen=(Array.isArray(o.duschen)?o.duschen:[]).map(u=>{const x=Object.assign(duBlank(),u||{});for(const k of['material','dienst'])if(!Array.isArray(x[k]))x[k]=[];return x});
+for(const l of[o.material,...o.duschen.map(u=>u.material)])l.forEach((m,i)=>{if(m&&typeof m==='object'&&!m.id)m.id='z'+i});   // Version 56: feste id pro Materialzeile (Zusammenführen zwischen Geräten)
 for(const k in b)if(typeof b[k]==='string'&&o[k]==null)o[k]='';
 for(const k of Object.keys(o.kunde))o.kunde[k]=o.kunde[k]==null?'':String(o.kunde[k]);
 if(o.bezahlung==='Bar')o.bezahlung='Bar Franken';
@@ -194,7 +196,7 @@ let L={orders:{},dirty:{},gone:{},meta:{},firma:{name:'A. Corso Glas-Duschen',ad
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s){for(const k in s)L[k]=s[k];L.ui=Object.assign({filter:'offen',day:'',fotoTyp:'vorher'},s.ui||{});L.cfg=Object.assign({kundenPfad:CFG.kundenPfad,appPfad:CFG.appPfad},s.cfg||{});L.meta=L.meta||{}}}catch(e){}
 for(const id in L.orders)L.orders[id]=norm(L.orders[id],id);
 let lsWarned=false;
-const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(L))}catch(e){if(!lsWarned&&e&&e.name==='QuotaExceededError'){lsWarned=true;toast('Speicher auf dem Gerät ist voll')}}};
+const persist=()=>{try{L.ui.t=Date.now();localStorage.setItem(KEY,JSON.stringify(L))}catch(e){if(!lsWarned&&e&&e.name==='QuotaExceededError'){lsWarned=true;toast('Speicher auf dem Gerät ist voll')}}};
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 const idb=(()=>{let p;const open=()=>p||(p=new Promise((res,rej)=>{const r=indexedDB.open('rapport-ac',1);r.onupgradeneeded=()=>{r.result.createObjectStore('f');r.result.createObjectStore('out')};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
 const tx=(st,m,fn)=>open().then(d=>new Promise((res,rej)=>{const t=d.transaction(st,m);const q=fn(t.objectStore(st));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)}));
@@ -209,6 +211,7 @@ let outSum={};   // Einsatz-ID -> wartende Uploads
 
 /* ---------- Microsoft-Anmeldung ---------- */
 const SCOPES=['Files.ReadWrite','User.Read'];
+let neuAn=false;   // gerade eben angemeldet -> Aufträge von heute zeigen (Version 56)
 let msalApp=null,account=null,auth=CFG.clientId?'start':'aus';   // start | aus | abgemeldet | ok | erneuern
 if(CFG.clientId)sync='busy';
 const redirectUri=()=>location.origin+location.pathname.replace(/index\.html$/,'');
@@ -216,7 +219,7 @@ async function initAuth(){
 if(!CFG.clientId||!window.msal||!/^https?:/.test(location.protocol)){auth='aus';return}
 try{msalApp=new msal.PublicClientApplication({auth:{clientId:CFG.clientId,authority:CFG.authority,redirectUri:redirectUri(),navigateToLoginRequestUrl:false},cache:{cacheLocation:'localStorage',storeAuthStateInCookie:true}});
 if(msalApp.initialize)await msalApp.initialize();
-const r=await msalApp.handleRedirectPromise();if(r&&r.account)account=r.account}catch(e){console.warn(e);toast('Anmeldung nicht abgeschlossen: '+(e.errorCode||e.message||e))}
+const r=await msalApp.handleRedirectPromise();if(r&&r.account){account=r.account;neuAn=true}}catch(e){console.warn(e);toast('Anmeldung nicht abgeschlossen: '+(e.errorCode||e.message||e))}
 if(!account&&msalApp){const a=msalApp.getAllAccounts();if(a.length)account=a[0]}
 auth=account?'ok':'abgemeldet'}
 async function token(){
@@ -436,6 +439,7 @@ if(!await ensureOrdner(o))return toast('Ablage später im Reiter Rapport');fixNr
 const all=await idb.all('out');for(const[k,v]of all)if(v.oid===o.id)await idb.del(k,'out');
 const t=Date.now();let n=0;
 await outAdd({key:o.id+'|pdf',oid:o.id,t:t,path:o.ordner+'/'+pdfName(o),blob:pdfBlob,type:'application/pdf',label:pdfName(o),ab:1});n++;
+const ib=await internBlob(o);if(ib)await outAdd({key:o.id+'|intern',oid:o.id,t:t+.5,path:o.ordner+'/'+internName(o),blob:ib,type:'application/pdf',label:internName(o),ab:1}),n++;   // Version 56
 const nm=fotoNames(o);
 for(const f of o.fotos){if(fotoUp(o,f,nm))continue;const b=await fotoBlob(f);if(!b)continue;
 await outAdd({key:o.id+'|'+f.id,oid:o.id,t:t+n,path:o.ordner+'/'+nm[f.id],blob:b,type:fType(f),label:nm[f.id],foto:f.id,ab:1});n++}
@@ -534,8 +538,8 @@ function renderList(onlyBody){
 const today=iso(new Date());const q=(L.ui.q||'').toLowerCase().trim();
 /* Version 21: kein Filter Offen/Abgeschlossen und kein "Neuer Einsatz" mehr (Einsätze kommen vom PC).
    Ein Tag: alle Einsätze dieses Tages. Tage wechseln, Heute und Verlauf stehen unten am Bildschirmrand. */
-let list=Object.values(L.orders);
-if(L.ui.day)list=list.filter(o=>o.datum===L.ui.day);
+let list=Object.values(L.orders);const tag=q?'':L.ui.day;   // Version 56: die Suche geht immer über alle Tage
+if(tag)list=list.filter(o=>o.datum===tag);
 if(q)list=list.filter(o=>[o.nr,o.auftragsnr,o.meldungsnr,o.abnr,o.bestellnr,o.bestelldaten,o.vgnr,o.abhol.name,o.abhol.ort,o.kunde.name,o.kunde.vorname,o.kunde.ort,o.kunde.strasse,o.beschreibung,o.modell,o.hersteller,...o.ladung.map(x=>x.txt+' '+x.nr)].join(' ').toLowerCase().includes(q));
 const key=o=>(o.datum||'9')+(o.zeitVon||'99'),abFirst=o=>o.art==='Abholung'?0:1,asc=(a,b)=>key(a).localeCompare(key(b))||abFirst(a)-abFirst(b);
 const grp=l=>{const g=[];for(const o of l){const x=g[g.length-1];if(x&&x.d===o.datum)x.l.push(o);else g.push({d:o.datum,l:[o]})}return g};
@@ -544,12 +548,13 @@ const grp=l=>{const g=[];for(const o of l){const x=g[g.length-1];if(x&&x.d===o.d
 const done=o=>o.status==='abgeschlossen';
 const gHtml=gs=>gs.map(g=>{const ok=g.l.every(done);return`<div class="grp${ok?' ok':''}" data-d="${esc(g.d||'')}">${g.d===today?'Heute · ':''}${esc(g.d?dFull(g.d):'Ohne Datum')}${ok?' · <span class="gok">✓ erledigt</span>':''}</div>${g.l.map(card).join('')}`}).join('');
 /* Verlauf: zwischen den vergangenen und den heutigen/kommenden Einsätzen ein Hinweis "▲ Frühere Einsätze" (Tippen = ganz nach oben) */
-const gs=grp(list.slice().sort(asc)),past=L.ui.day?[]:gs.filter(g=>g.d&&g.d<today),rest=gs.slice(past.length),nPast=past.reduce((a,g)=>a+g.l.length,0);
+const gs=grp(list.slice().sort(asc)),past=tag?[]:gs.filter(g=>g.d&&g.d<today),rest=gs.slice(past.length),nPast=past.reduce((a,g)=>a+g.l.length,0);
 const body=gHtml(past)+(past.length&&rest.length?`<button class="older" data-act="olderUp">▲ ${nPast} frühere${nPast===1?'r Auftrag':' Aufträge'} – nach oben scrollen</button>`:'')+gHtml(rest);
 const dayLbl=L.ui.day?(L.ui.day===today?'Heute, ':'')+dFull(L.ui.day):'Alle Aufträge';
 /* Version 40: Suche unten in der Leiste (Mitte), Tage links schmal, Heute/Verlauf/Abgleich ganz rechts.
    Beim Tippen in der Suche wird nur die Liste (#lbody) neu gezeichnet – die Tastatur bleibt offen. */
-const inner=list.length?body:`<div class="empty">${Object.keys(L.orders).length?'Keine Aufträge für diese Auswahl.':'Noch keine Aufträge. Neue Aufträge kommen vom PC über OneDrive.'}</div>`;
+const nxt=tag?Object.values(L.orders).filter(o=>o.datum>tag&&!done(o)).map(o=>o.datum).sort()[0]:'';
+const inner=list.length?body:`<div class="empty">${!Object.keys(L.orders).length?'Noch keine Aufträge. Neue Aufträge kommen vom PC über OneDrive.':tag===today?'Heute sind keine Aufträge geplant.':'Keine Aufträge für diese Auswahl.'}${nxt?`<br><button class="btn plain" style="margin-top:14px" data-act="dayGo" data-v="${esc(nxt)}">Nächste Aufträge: ${esc(dFull(nxt))}</button>`:''}</div>`;
 if(onlyBody&&$('#lbody')){$('#lbody').innerHTML=inner;return}
 const dd=parseD(L.ui.day),short=!L.ui.day?'Alle':L.ui.day===today?'Heute':dd?`${WD[dd.getDay()].slice(0,2)} ${dd.getDate()}.${dd.getMonth()+1}.`:'–';
 $('#main').innerHTML=`<div id="banner">${bannerHtml()}</div><div id="lbody">${inner}</div>
@@ -663,7 +668,7 @@ for(const f of items.filter(f=>f.file&&isAuftragPdf(o,f.name)).slice(0,4)){const
 if(!was||was.mod!==f.lastModifiedDateTime||!(await idb.get(key))){const dl=f['@microsoft.graph.downloadUrl'];if(dl){try{const r=await fetch(dl);if(r.ok)await idb.put(key,await r.blob())}catch(e){}}}
 list.push({key,name:f.name,url:f.webUrl||'',mod:f.lastModifiedDateTime})}
 for(const x of old)if(!list.some(y=>y.key===x.key))idb.del(x.key);
-L.apdf=L.apdf||{};L.apdf[id]=list;L.apdfT=L.apdfT||{};L.apdfT[id]=Date.now();persist()}catch(e){}
+L.apdf=L.apdf||{};L.apdf[id]=list;L.apdfT=L.apdfT||{};L.apdfT[id]=Date.now();persist();teileAuto(id,items)}catch(e){}
 delete apdfBusy[id];const el=$('#apdf');if(el&&curId===id&&view==='order'&&tab==='einsatz')el.innerHTML=apdfHtml(o)}
 /* nach dem Abgleich: PDFs aller offenen Einsätze vorsorglich aufs iPad holen (höchstens alle 6 Stunden je Einsatz) */
 async function prefetchPdfs(){for(const o of Object.values(L.orders)){if(o.status==='abgeschlossen'||!kOrd(o))continue;
@@ -698,13 +703,75 @@ return`<h2>Arbeitszeit</h2>${plan}<div class="timer">${timer}</div>
 <div class="total" id="total">${totalHtml(c)}</div>`}
 const totalHtml=c=>`<div><span>Arbeitszeit total</span><b>${hf(c.arbH)}</b></div>`;
 function updAufwand(o){const t=$('#total');if(t)t.innerHTML=totalHtml(calc(o));const all=ivs(o);document.querySelectorAll('[data-zw]').forEach(el=>{el.textContent=zwTxt(all[+el.dataset.zw])})}
-/* Material: Art.-Nr. | Bezeichnung | Menge | Einheit — Dienstleistungen: Bezeichnung | Menge (ohne Code, ohne Einheit) */
-function linesHtml(o,k){const rows=getPath(o,k),isM=k.endsWith('material');
-const head=isM?'<span>Art.-Nr.</span><span>Bezeichnung</span><span>Menge</span><span>Einheit</span><span></span>':'<span>Bezeichnung</span><span>Menge</span><span></span>';
-const cells=(m,i)=>isM?`<input data-f="${k}.${i}.nr" value="${esc(m.nr)}" aria-label="Artikelnummer"><input data-f="${k}.${i}.bez" value="${esc(m.bez)}" aria-label="Bezeichnung"><input data-f="${k}.${i}.menge" inputmode="decimal" value="${esc(m.menge)}" aria-label="Menge"><input data-f="${k}.${i}.einheit" list="einhL" value="${esc(m.einheit)}" aria-label="Einheit">`
-:`<input data-f="${k}.${i}.bez" value="${esc(m.bez||m.code)}" aria-label="Dienstleistung"><input data-f="${k}.${i}.menge" inputmode="decimal" value="${esc(m.menge)}" aria-label="Menge">`;
-return`<div class="lines${isM?'':' d'}">${rows.length?`<div class="lh">${head}</div>`:''}
-${rows.map((m,i)=>`<div class="li">${cells(m,i)}<button class="del" data-act="delRow" data-f="${k}" data-v="${i}" aria-label="Zeile löschen">${IC.x}</button></div>`).join('')}</div>`}
+/* Dienstleistungen: Bezeichnung | Menge (ohne Code, ohne Einheit). Material: siehe matHtml */
+function linesHtml(o,k){if(k.endsWith('material'))return matHtml(o,k);const rows=getPath(o,k);
+return`<div class="lines d">${rows.length?'<div class="lh"><span>Bezeichnung</span><span>Menge</span><span></span></div>':''}
+${rows.map((m,i)=>`<div class="li"><input data-f="${k}.${i}.bez" value="${esc(m.bez||m.code)}" aria-label="Dienstleistung"><input data-f="${k}.${i}.menge" inputmode="decimal" value="${esc(m.menge)}" aria-label="Menge"><button class="del" data-act="delRow" data-f="${k}" data-v="${i}" aria-label="Zeile löschen">${IC.x}</button></div>`).join('')}</div>`}
+/* ---------- Material: gebraucht / zurück ans Lager (Version 56, Wunsch Toni) ----------
+   Zeile {id, nr, bez, menge, einheit, gel, st}: menge = gebraucht; gel = geliefert laut Lieferschein (nur bei übernommenen Zeilen).
+   st: 'offen' (geliefert, noch nicht angetippt) · 'lager' (ganz zurück ans Lager, menge 0) · sonst gebraucht; vor = Anzahl vor
+   «Zurück ans Lager» bei Zeilen ohne Lieferschein. Im Rapport für den Kunden steht nur, was gebraucht wurde; was zurückgeht, steht in der internen Notiz. */
+const rid=()=>'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const n2s=x=>String(Math.round(x*1000)/1000).replace('.',',');   // Komma wie bei den Stunden: 1,5
+const matDa=m=>!!(m.bez||m.nr),mtQ=m=>Math.max(0,num(m.menge))||1;
+const mtNull=m=>{const s=String(m.menge??'').trim();return/^[-0.,]+$/.test(s)&&/0/.test(s)};
+const mtSt=m=>m.st==='offen'?'offen':m.st==='lager'||mtNull(m)?'lager':'ok';
+const matUsed=m=>matDa(m)&&mtSt(m)==='ok',matOffen=m=>matDa(m)&&m.st==='offen';
+const matZur=m=>!matDa(m)||m.st==='offen'?0:mtSt(m)==='lager'?num(m.gel)||num(m.vor)||1:Math.max(0,num(m.gel)-mtQ(m));
+const matAlle=o=>duList(o).flatMap(u=>u.material);
+/* gebrauchte Anzahl setzen; 0 = alles zurück ans Lager */
+function mtSet(m,n){if(n>0){m.menge=n2s(n);m.st='';delete m.vor}else{if(mtSt(m)!=='lager'&&!num(m.gel))m.vor=n2s(mtQ(m));m.menge='0';m.st='lager'}}
+const mtN=(n,m)=>n2s(n)+' '+(m.einheit||'Stk');
+const mtHint=m=>{if(!matDa(m))return'';const g=num(m.gel),z=matZur(m),s=mtSt(m);
+return s==='offen'?`Geliefert: ${mtN(g||mtQ(m),m)} – bitte antippen`:s==='lager'?mtN(z,m)+' zurück ans Lager – steht nicht im Rapport':[g?'Geliefert: '+mtN(g,m):'',z?mtN(z,m)+' zurück ans Lager':''].filter(Boolean).join(' · ')};
+const mtBtn=(p,s,x,t)=>`<button class="btn ghost lst ${x==='ok'?'ok':'gelassen'}${s===x?' on':''}" data-act="matSt" data-f="${p}" data-s="${x}" aria-pressed="${s===x}">${t}</button>`;
+function matHtml(o,k){return`<div class="mats">${getPath(o,k).map((m,i)=>{const p=`${k}.${i}`,s=mtSt(m);
+return`<div class="mat ${s}" data-mat="${p}"><div class="m1"><input data-f="${p}.nr" value="${esc(m.nr)}" placeholder="Art.-Nr." aria-label="Artikelnummer" autocomplete="off"><input class="mbez" data-f="${p}.bez" value="${esc(m.bez)}" placeholder="Bezeichnung" aria-label="Bezeichnung" autocomplete="off"><button class="del" data-act="delRow" data-f="${k}" data-v="${i}" aria-label="Zeile löschen">${IC.x}</button></div>
+<div class="m2"><span class="mst">${mtBtn(p,s,'ok','✓ Gebraucht')}${mtBtn(p,s,'lager','Zurück ans Lager')}</span><span class="mn"><span class="kart sm"><button class="btn ghost" data-act="matK" data-f="${p}" data-v="-1" aria-label="Eins weniger">−</button><input data-f="${p}.menge" inputmode="decimal" value="${esc(m.menge)}" aria-label="Gebrauchte Menge" autocomplete="off"><button class="btn ghost" data-act="matK" data-f="${p}" data-v="1" aria-label="Eins mehr">+</button></span><input class="meh" data-f="${p}.einheit" list="einhL" value="${esc(m.einheit)}" placeholder="Stk" aria-label="Einheit" autocomplete="off"></span><span class="mh">${esc(mtHint(m))}</span></div></div>`}).join('')}</div>`}
+/* Zeile an Ort und Stelle auffrischen (kein Neuzeichnen, damit Tippen und Tastatur nicht gestört werden) */
+function matShow(o,p,tippt){const m=getPath(o,p),el=document.querySelector(`[data-mat="${p}"]`);if(!m||!el)return;const s=mtSt(m);
+if(tippt&&s==='lager')return;   // «0» kann der Anfang von «0,5» sein – erst nach der Eingabe umstellen
+el.className='mat '+s;el.querySelectorAll('.lst').forEach(b=>{const on=b.dataset.s===s;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
+el.querySelector('.mh').textContent=mtHint(m);const q=el.querySelector('.kart input');if(q&&!tippt&&q.value!==String(m.menge))q.value=m.menge}
+/* ---------- Ersatzteile vom Lieferschein (Version 56, Wunsch Toni) ----------
+   Nur eigene Aufträge (nicht Duschservice). Gelesen werden PDF aus dem Kundenordner (Lieferschein, Auftragsbestätigung, Ersatzteile …) mit teile.js,
+   ganz auf dem Gerät. Bei einem eigenen Service ohne Material übernimmt die App den neusten Lieferschein selbst (höchstens 120 Tage alt).
+   Die Teile stehen zuerst auf 'offen' und kommen erst nach dem Antippen von «Gebraucht» in den Rapport. o.teileQ = übernommene PDF. */
+const direkt=o=>!/^(Abholung|Ausmass|Bringen)$/.test(o.art)&&!/duschservice/i.test(o.hersteller||'')&&!/^DS\d/i.test(o.nr||'');
+const istPdf=f=>!!f.file&&/\.pdf$/i.test(f.name)&&!/^(rapport|interne notiz)/i.test(f.name),istLS=f=>istPdf(f)&&/liefer|auftragsbest|ersatzteil|bestell|packliste|pickliste/i.test(f.name);
+const lsNeu=(a,b)=>String(b.lastModifiedDateTime).localeCompare(String(a.lastModifiedDateTime));
+async function teileAus(id,f,k){let blob;try{const r=await fetch(f['@microsoft.graph.downloadUrl']);if(!r.ok)throw 0;blob=await r.blob()}catch(e){throw{code:'net'}}
+const T=await import('./teile.js'),rows=T.teileLesen(await T.pdfZeilen(blob)),o=L.orders[id];if(!o||!rows.length)return{n:0,ges:0};   // Auftrag erst jetzt lesen: der Abgleich kann ihn inzwischen ersetzt haben
+const arr=getPath(o,k)||o.material,da=new Set(matAlle(o).map(m=>nrm(m.nr||m.bez)));let n=0;
+rows.forEach((x,i)=>{if(da.has(nrm(x.nr||x.bez)))return;arr.push({id:`ls-${String(f.id).slice(-10)}-${i}`,nr:x.nr,bez:x.bez,menge:x.menge,einheit:x.einheit,gel:x.menge,st:'offen'});n++});
+o.teileQ=[...(o.teileQ||[]).filter(q=>q.id!==f.id),{id:f.id,name:f.name}];save(o);return{n,ges:rows.length}}
+const teilWort=n=>n===1?'1 Ersatzteil':n+' Ersatzteile';
+async function teileAuto(id,items){const o=L.orders[id];if(!o||o.art!=='Service'||!direkt(o)||o.status==='abgeschlossen'||famOf(o).some(x=>(x.teileQ||[]).length||matAlle(x).some(matDa)))return;
+const weg=new Set(Object.values(L.orders).flatMap(x=>(x.teileQ||[]).map(q=>q.id)));
+for(const f of items.filter(istLS).filter(x=>Date.now()-Date.parse(x.lastModifiedDateTime)<120*864e5).sort(lsNeu).slice(0,3)){if(weg.has(f.id))return;   // gehört schon zu einem früheren Einsatz
+try{const r=await teileAus(id,f,'material');if(!r.ges)continue;if(r.n&&view==='order'&&curId===id){toast(teilWort(r.n)+' vom Lieferschein übernommen');softRender()}return}
+catch(e){console.warn('Lieferschein',f.name,e&&e.code||e);if(e&&e.code==='net')return}}}
+let tlSt=null;
+async function teileOpen(o,k){if(auth!=='ok'){toast('Bitte zuerst oben rechts bei Microsoft anmelden');return}
+if(!online()){toast('Den Lieferschein lesen geht nur mit Empfang');return}
+const s=tlSt={id:o.id,k,busy:true,items:[],err:''};teileDraw();
+try{let p=kOrd(o);if(!p){const g=await suggestFolder(o);p=g&&!g.many&&!g.neu?g.path:''}
+if(!p)s.err='Für diesen Auftrag gibt es noch keinen Kundenordner. Im Reiter Rapport «Ordner ändern» antippen.';
+else{const l=((await listChildren(p))||[]).filter(istPdf).sort(lsNeu);s.items=[...l.filter(istLS),...l.filter(f=>!istLS(f))].slice(0,40);s.ord=p.split('/').pop()}}
+catch(e){s.err=e&&e.code==='login'?'Bitte neu anmelden.':'Der Kundenordner konnte nicht gelesen werden.'}
+s.busy=false;if(tlSt===s)teileDraw()}
+function teileDraw(){const s=tlSt;if(!s)return;const o=L.orders[s.id],q=new Set(((o&&o.teileQ)||[]).map(x=>x.id)),n=s.items.filter(istLS).length;
+const row=(f,i)=>`<button class="fl" data-act="teilNimm" data-v="${i}"><span class="ft pdf">PDF</span><span class="fn">${esc(f.name)}</span><small>${q.has(f.id)?'schon übernommen':esc(dShort(iso(new Date(f.lastModifiedDateTime))))}</small></button>`;
+modal(`<h2>Ersatzteile vom Lieferschein</h2>${s.busy?`<p class="mut">${esc(s.txt||'Kundenordner wird gelesen…')}</p>`:`${s.err?`<p class="warn">${esc(s.err)}</p>`:''}
+${s.items.length?`<p class="mut" style="margin-top:0">PDF antippen – Artikelnummer, Bezeichnung und Anzahl kommen unter Material.</p>${n?`<div class="files">${s.items.slice(0,n).map(row).join('')}</div>`:''}${s.items.length>n?`<h3 class="sdh">${n?'Andere PDF im Kundenordner':'PDF im Kundenordner'}</h3><div class="files">${s.items.slice(n).map((f,i)=>row(f,i+n)).join('')}</div>`:''}`
+:s.err?'':`<p>Im Kundenordner${s.ord?` «${esc(s.ord)}»`:''} liegt noch kein PDF. Den Lieferschein oder die Auftragsbestätigung dort ablegen, dann nochmals antippen.</p>`}`}
+<div class="row" style="margin-top:14px"><span class="grow"></span><button class="btn ghost" data-act="close">Schliessen</button></div>`,'wide');tlSt=s}
+async function teileNimm(i){const s=tlSt,f=s&&s.items[i];if(!f||s.busy)return;s.busy=true;s.err='';s.txt='Lieferschein wird gelesen…';teileDraw();
+try{const r=await teileAus(s.id,f,s.k);if(tlSt!==s){softRender();return}
+if(r.ges){close();render();toast(r.n?teilWort(r.n)+' übernommen':'Diese Ersatzteile stehen schon in der Liste');return}
+s.err='In diesem PDF sind keine Zeilen mit Artikelnummer und Anzahl zu finden. Bitte von Hand eintragen.'}
+catch(e){const c=e&&e.code;s.err=c==='bild'?'Dieses PDF ist ein Scan (Bild), darin kann die App keinen Text lesen. Tipp: die Auftragsbestätigung aus der E-Mail in den Kundenordner legen und hier antippen.':c==='schutz'?'Dieses PDF ist geschützt und lässt sich nicht lesen. Bitte von Hand eintragen.':c==='alt'?'Dafür braucht das Gerät iOS/iPadOS 16.4 oder neuer.':c==='net'?'Das PDF konnte nicht geladen werden. Bitte nochmals versuchen.':'Dieses PDF kann die App nicht lesen. Bitte von Hand eintragen.';console.warn(e)}
+s.busy=false;if(tlSt===s)teileDraw()}
 const lineKey=m=>nrm(m.nr||m.code||'')+'|'+nrm(m.bez);
 const rowKey=(k,m)=>k.endsWith('material')?lineKey(m):nrm(m.bez||m.code);
 const allRows=k=>Object.values(L.orders).flatMap(x=>[...(x[k]||[]),...(x.duschen||[]).flatMap(u=>u[k]||[])]);   // Dienstleistungen: nur nach Bezeichnung
@@ -722,7 +789,7 @@ modal(`<h2>${isM?'Material':'Dienstleistung'} hinzufügen</h2><input id="cq" typ
 <div class="row"><span class="mut">Tippen fügt eine Zeile hinzu, nochmals tippen erhöht die Menge.</span><span class="grow"></span><button class="btn" data-act="close">Fertig</button></div>`,'wide');
 const draw=()=>{const q=$('#cq').value.trim(),ws=nrm(q).split(' ').filter(Boolean);
 pickItems=all.filter(m=>ws.every(w=>nrm((m.nr||m.code)+' '+m.bez).includes(w))).slice(0,120);
-const have=new Set(getPath(o,k).map(m=>rowKey(k,m)));let gr='';
+const have=new Set(getPath(o,k).filter(m=>!isM||matUsed(m)).map(m=>rowKey(k,m)));let gr='';
 let h='';
 pickItems.forEach((m,i)=>{if(!q&&m.gr!==gr){gr=m.gr;h+=`<h3>${esc(gr)}</h3>`}const c=isM?m.nr:'',on=have.has(rowKey(k,m));
 h+=`<button class="${on?'hit':''}" data-act="catPick" data-f="${k}" data-i="${i}">${c?`<code>${esc(c)}</code>`:''}<span>${esc(m.bez||m.code)}</span><small>${on?'✓ im Rapport':isM?esc(m.einheit):''}</small></button>`});
@@ -753,10 +820,10 @@ return`<div class="dcard">${tabs}<div class="dpanel">${head}<div class="dbody">
 <h2>Tätigkeiten <span class="mut" style="font:400 15px 'Source Sans 3',sans-serif">– steht im Rapport</span></h2><textarea data-f="${p}taetigkeiten" placeholder="Was wurde gemacht?" style="min-height:140px">${esc(u.taetigkeiten)}</textarea>
 <h2>Dienstleistungen</h2>${linesHtml(o,p+'dienst')}
 <button class="add" data-act="catOpen" data-f="${p}dienst">+ Dienstleistung hinzufügen</button>
-<h2>Material</h2>${linesHtml(o,p+'material')}
-<button class="add" data-act="catOpen" data-f="${p}material">+ Material hinzufügen</button></div></div></div>
+<h2>Material</h2><p class="note" id="matNote" style="margin:0 0 4px"${u.material.some(matOffen)?'':' hidden'}>Vom Lieferschein übernommen. Bei jedem Teil «Gebraucht» oder «Zurück ans Lager» antippen. Was nicht angetippt ist, steht nicht im Rapport.</p>${linesHtml(o,p+'material')}
+<button class="add" data-act="catOpen" data-f="${p}material">+ Material hinzufügen</button>${direkt(o)?`<button class="add" data-act="teilOpen" data-f="${p}material">+ Ersatzteile vom Lieferschein übernehmen</button>`:''}</div></div></div>
 <h2>Bezahlung${n?' <span class="mut" style="font:400 15px \'Source Sans 3\',sans-serif">– für den ganzen Einsatz</span>':''}</h2><div class="opts">${ZAHL.map(x=>`<button class="opt" data-act="pick" data-f="bezahlung" data-v="${x}" aria-pressed="${o.bezahlung===x}">${x}</button>`).join('')}</div>
-<div class="intern"><h2>Bemerkung – intern</h2><p class="note" style="margin:0 0 8px">Erscheint nicht im Rapport für den Kunden.</p><textarea data-f="bemerkung" placeholder="z. B. Wand nicht im Lot, Nachbestellung nötig…">${esc(o.bemerkung)}</textarea></div>
+<div class="intern"><h2>Bemerkung – intern</h2><p class="note" style="margin:0 0 8px">Nur für Sie, steht nicht im Rapport für den Kunden. Beim Abschliessen kommt sie als eigenes PDF «Interne Notiz» in den Kundenordner.</p><textarea data-f="bemerkung" placeholder="z. B. Wand nicht im Lot, Nachbestellung nötig…">${esc(o.bemerkung)}</textarea></div>
 <datalist id="einhL">${EINH.map(x=>`<option value="${x}"></option>`).join('')}</datalist>`}
 /* Fotos: zwei Felder nebeneinander – links Vorher, rechts Nachher – je mit Kamera und Galerie */
 /* Version 52: bei mehreren Duschen oben Karteikarten (gleiche Auswahl wie im Reiter Arbeiten); gezeigt und aufgenommen wird für die gewählte Dusche */
@@ -789,7 +856,7 @@ if(!o.teil&&o.status!=='abgeschlossen'){o.teil='Dusche 1';save(o)}
 save(n);return n}
 function missing(o){const m=[];const a=o.aufwand;if(o.art==='Abholung'){if(!kartTxt(o))m.push('Anzahl Kartons (im Reiter Einsatz)');return m}   // Abholung ist pauschal: nur die Kartons
 if(!a.ankunft||!a.ende)m.push('Arbeitszeit (Ankunft und Fertig)');
-const dl=duList(o);for(const u of dl){const sx=dl.length>1?` (Dusche ${u.nr})`:'';if(!String(u.taetigkeiten||'').trim())m.push('Tätigkeiten'+sx);if(!u.loesung)m.push('Lösung'+sx)}if(!o.bezahlung)m.push('Bezahlung');
+const dl=duList(o);for(const u of dl){const sx=dl.length>1?` (Dusche ${u.nr})`:'';if(!String(u.taetigkeiten||'').trim())m.push('Tätigkeiten'+sx);if(!u.loesung)m.push('Lösung'+sx);const mo=u.material.filter(matOffen).length;if(mo)m.push(`Material${sx}: ${mo===1?'1 Teil':mo+' Teile'} noch nicht angetippt (gebraucht oder zurück ans Lager)`)}if(!o.bezahlung)m.push('Bezahlung');
 if(o.folge.includes(FEHLER)&&!String(o.nochTun||'').trim())m.push('Anmerkung zur Fehlermeldung');if(o.art==='Ausmass'){if(!o.fotos.some(f=>f.typ==='vorher'&&!f.vid))m.push('Vorher-Foto')}else if(!o.fotos.some(f=>f.typ==='nachher'&&!f.vid))m.push('Nachher-Foto');if(!o.kunde.name)m.push('Kundenname');return m}
 function folderBox(o){const f=o.ordner;const shown=f?f.split('/').slice(-2).join(' / '):'';
 return`<div class="mut">Ablage in OneDrive</div><div class="folder"><code id="fold">${f?esc(shown):(auth==='ok'?'wird gesucht…':esc(L.cfg.kundenPfad+' / '+folderName(o)))}</code>${auth==='ok'?'<button class="btn plain" data-act="pickFolder">Ordner ändern</button>':''}</div>`}
@@ -799,14 +866,14 @@ ${kv('Auftrag',esc(o.art)+(o.teil?' · '+esc(o.teil):'')+(o.modell?' · '+esc(o.
 ${isAb?'':kv('Arbeitszeit',esc(ivs(o).filter(iv=>iv.von).map(iv=>iv.von+'–'+(iv.bis||'…')).join(', '))+(o.aufwand.ankunft?' · ':'')+hf(c.arbH))}
 ${duList(o).map((u,j,all)=>(all.length>1?`<h3 class="dsum">${esc(u.label)}</h3>`:kv('Dusche',esc(u.name)))+kv('Lösung',esc(u.loesung))+kv('Tätigkeiten',u.taetigkeiten?'<span class="txt">'+esc(u.taetigkeiten)+'</span>':'')
 +kv('Dienstleistungen',u.dienst.filter(m=>m.bez||m.code).map(m=>`${esc(m.menge||1)} × ${esc(m.bez||m.code)}`).join('<br>'))
-+kv('Material',u.material.filter(m=>m.bez||m.nr).map(m=>`${esc(m.menge||1)} ${esc(m.einheit||'×')} ${esc(m.bez)}${m.nr?' ('+esc(m.nr)+')':''}`).join('<br>'))).join('')}
++kv('Material',u.material.filter(matUsed).map(m=>`${esc(m.menge||1)} ${esc(m.einheit||'Stk')} ${esc(m.bez)}${m.nr?' ('+esc(m.nr)+')':''}`).join('<br>'))).join('')}
 ${kv('Bezahlung',esc(o.bezahlung))}${kv('Techniker',esc(L.firma.techniker))}${kv('Fotos',o.fotos.length?`${o.fotos.filter(f=>f.typ==='vorher'&&!f.vid).length} vorher, ${o.fotos.filter(f=>f.typ==='nachher'&&!f.vid).length} nachher${nVid(o)?' · '+nVid(o)+(nVid(o)===1?' Video':' Videos'):''}`:'')}
 ${done?kv('Auftragsstatus',esc(o.folge.join(', ')))+(o.folge.includes(FEHLER)&&o.nochTun?kv('Anmerkung zur Fehlermeldung','<span class="txt">'+esc(o.nochTun)+'</span>'):''):''}${done&&o.unterschrift&&o.unterschrift.bemerkung?kv(isAb?'Anmerkung':'Bemerkung Kunde','<span class="txt">'+esc(o.unterschrift.bemerkung)+'</span>'):''}</div>`;
 if(done){const ab=o.abgeschlossen||{};const zt=ab.zeit?new Date(ab.zeit):null;const wait=outSum[o.id]||[];const a=o.ablage;
 const st=!a?'<p class="mut">Noch nicht abgelegt.</p>':wait.length?`<div class="upl">${wait.map(x=>`<div><i></i>${esc(x)}</div>`).join('')}</div><p class="note">${auth!=='ok'?'Wartet auf die Microsoft-Anmeldung.':!online()?'Wartet auf Internet – wird automatisch hochgeladen.':'Wird hochgeladen…'}</p>`
 :`<div class="upl"><div class="ok"><i></i>${a.n} ${a.n===1?'Datei':'Dateien'} in OneDrive abgelegt${a.fertig?', '+dShort(iso(new Date(a.fertig))):''}</div></div>`;
 return`<div class="donebox"><h2>✓ Rapport abgeschlossen</h2><p style="margin:0 0 8px">${zt?`Am ${dShort(iso(zt))} um ${pad(zt.getHours())}:${pad(zt.getMinutes())}`:''}${isAb?'':(zt?', ':'')+(ab.mitUnterschrift?'mit Unterschrift':'ohne Unterschrift')}.</p>
-${folderBox(o)}<div class="mut">Dateiname</div><p style="margin:2px 0 10px;font-weight:600">${esc(pdfName(o))}</p>${st}
+${folderBox(o)}<div class="mut">Dateiname</div><p style="margin:2px 0 10px;font-weight:600">${esc(pdfName(o))}</p>${internDa(o)?`<p class="note" style="margin:-4px 0 10px">Dazu, nur für Sie: ${esc(internName(o))}</p>`:''}${st}
 ${isAb?'':`<div class="sendbox"><button class="btn big" data-act="sendOpen">${IC.mail} Rapport an Endkunde senden</button>${versandHtml(o)}</div>`}
 <div class="row" style="margin-top:10px"><button class="btn big ${isAb?'':'plain'}" data-act="reablage">${IC.cloud} ${a?'Erneut in OneDrive ablegen':'In OneDrive ablegen'}</button><button class="btn big ghost" data-act="sharePdf">${IC.doc} PDF ansehen / teilen</button></div></div>
 ${o.unterschrift&&o.unterschrift.png?`<h2>Unterschrift</h2><img class="sigimg" src="${esc(o.unterschrift.png)}" alt="Unterschrift"><p class="mut">${esc(o.unterschrift.name)}</p>`:''}
@@ -917,11 +984,13 @@ if(f==='dname'||/^duschen\.\d+\.name$/.test(f)){const t=document.querySelector('
 if(f.startsWith('kunde.'))delete akten[o.id];
 if(CNT[f]){if(el.value&&+el.value<0){o[f]='0';el.value='0';save(o)}kartSync(o)}
 if(/^ladung\.\d+\.(kartons|glaeser|pakete)$/.test(f)){if(el.value&&+el.value<0){setPath(o,f,'0');el.value='0'}ladTotal(o);ladSync(o,o.ladung[+f.split('.')[1]]);save(o);ladShow(o)}
+{const mm=/^((?:duschen\.\d+\.)?material\.\d+)\.(nr|bez|menge|einheit)$/.exec(f);if(mm){const r=getPath(o,mm[1]);if(mm[2]==='menge'&&r.st&&num(el.value)>0){r.st='';delete r.vor;save(o)}matShow(o,mm[1],true)}}   // Version 56
 if(f.startsWith('aufwand.'))updAufwand(o);
 if(f==='nr'||f==='kunde.name'||f==='kunde.vorname')renderHeader();
 if((f==='art'||f==='materialTyp')&&edit)render();
 if(f==='dname'||/^duschen\.\d+\.name$/.test(f)){const j=f==='dname'?0:+f.split('.')[1]+1,t=document.querySelector(`.dtab[data-v="${j}"]`);if(t)t.innerHTML=dLbl(duList(o)[j].label)}});
 $('#main').addEventListener('change',e=>{const el=e.target;const f=el.dataset.f;if(!f||!cur())return;const o=cur();
+const q=/^((?:duschen\.\d+\.)?material\.\d+)\.menge$/.exec(f);if(q){const r=getPath(o,q[1]);if(r&&mtNull(r)&&r.st!=='lager'){mtSet(r,0);save(o)}matShow(o,q[1])}
 const m=/^((?:duschen\.\d+\.)?material)\.(\d+)\.nr$/.exec(f);if(m&&el.value){const known=matCatalog().find(x=>nrm(x.nr)===nrm(el.value)&&x.bez);const row=getPath(o,m[1])[+m[2]];if(known&&row&&!row.bez){row.bez=known.bez;if(!row.einheit)row.einheit=known.einheit;save(o);render()}}});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;const a=b.dataset.act,v=b.dataset.v,o=cur();
 switch(a){
@@ -929,9 +998,10 @@ case'open':if(view==='list')listY=scrollY;curId=b.dataset.id;view='order';tab=L.
 case'back':view='list';edit=false;render();if(listY!=null)scrollTo(0,listY);break;   // zurück an die gleiche Stelle in der Liste
 case'tab':tab=v;edit=false;render();scrollTo(0,0);break;
 case'filter':L.ui.filter=v;render();break;
-case'day':{const d=parseD(L.ui.day)||new Date();d.setDate(d.getDate()+(+v));L.ui.day=iso(d);render();break}
-case'today':L.ui.day=iso(new Date());render();break;
-case'allDays':L.ui.day='';render();scrollToToday();break;
+case'day':{const d=parseD(L.ui.day)||new Date();d.setDate(d.getDate()+(+v));L.ui.day=iso(d);L.ui.q='';render();break}
+case'today':L.ui.day=iso(new Date());L.ui.q='';render();scrollTo(0,0);break;
+case'dayGo':L.ui.day=v;L.ui.q='';render();scrollTo(0,0);break;
+case'allDays':L.ui.day='';L.ui.q='';render();scrollToToday();break;
 case'olderUp':scrollTo({top:0,behavior:'smooth'});break;
 case'fx':if(window.rapportFx){const nv=!rapportFx.on();rapportFx.set(nv);b.setAttribute('aria-pressed',nv);const x=b.querySelector('b');if(x)x.textContent=nv?'ein':'aus'}break;
 case'sync':toast('Gleicht mit OneDrive ab…');L.kunden=null;syncAll();break;
@@ -953,11 +1023,16 @@ case'set':setPath(o,b.dataset.f,v);save(o);render();break;
 case'pick':setPath(o,b.dataset.f,getPath(o,b.dataset.f)===v?'':v);save(o);render();break;
 case'catOpen':catModal(b.dataset.f);break;
 case'catPick':{const m=pickItems[+b.dataset.i],k=b.dataset.f;if(!m)break;const arr=getPath(o,k),ex=arr.find(r=>rowKey(k,r)===rowKey(k,m));
-if(ex)ex.menge=String(num(ex.menge||1)+1);else arr.push(k.endsWith('material')?{nr:m.nr,bez:m.bez,menge:'1',einheit:m.einheit}:{code:m.code,bez:m.bez||m.code,menge:'1',einheit:''});
+if(ex&&k.endsWith('material'))mtSet(ex,mtSt(ex)==='ok'?mtQ(ex)+1:1);else if(ex)ex.menge=String(num(ex.menge||1)+1);else arr.push(k.endsWith('material')?{id:rid(),nr:m.nr,bez:m.bez,menge:'1',einheit:m.einheit}:{code:m.code,bez:m.bez||m.code,menge:'1',einheit:''});
 save(o);render();pickDraw&&pickDraw();toast((ex?'Menge erhöht: ':'Hinzugefügt: ')+(m.bez||m.nr||m.code));break}
 case'catNew':{const k=b.dataset.f,t=(($('#cq')||{}).value||'').trim(),isM=k.endsWith('material'),isNr=isM&&/\d/.test(t)&&!/\s/.test(t);
-const row=isM?{nr:isNr?t:'',bez:isNr?'':t,menge:'1',einheit:''}:{code:'',bez:t,menge:'1',einheit:''};const arr=getPath(o,k);arr.push(row);save(o);close();render();
+const row=isM?{id:rid(),nr:isNr?t:'',bez:isNr?'':t,menge:'1',einheit:''}:{code:'',bez:t,menge:'1',einheit:''};const arr=getPath(o,k);arr.push(row);save(o);close();render();
 const i=arr.length-1;setTimeout(()=>{const x=document.querySelector(`[data-f="${k}.${i}.${row.bez?'menge':'bez'}"]`);if(x){x.focus();x.scrollIntoView({block:'center'})}},60);break}
+case'matSt':case'matK':{const p=b.dataset.f,m=o&&getPath(o,p);if(!m)break;   // Version 56: gebraucht / zurück ans Lager, Anzahl
+if(a==='matK')mtSet(m,Math.max(0,(mtSt(m)==='lager'?0:mtQ(m))+(+v)));else if(b.dataset.s==='lager')mtSet(m,0);else if(mtSt(m)!=='ok')mtSet(m,num(m.menge)||num(m.gel)||num(m.vor)||1);
+save(o);matShow(o,p);break}
+case'teilOpen':if(o)teileOpen(o,b.dataset.f);break;
+case'teilNimm':teileNimm(+v);break;
 case'delRow':getPath(o,b.dataset.f).splice(+v,1);save(o);render();break;
 case'tStart':{const a2=o.aufwand;if(!a2.ankunft)a2.ankunft=nowHM();save(o);render();break}
 case'tStop':{const a2=o.aufwand,w=a2.weitere;if(w.length)w[w.length-1].bis=nowHM();else a2.ende=nowHM();save(o);render();break}
@@ -1022,7 +1097,7 @@ for(const id of['camIn','vidIn','galIn'])$('#'+id).addEventListener('change',e=>
 /* ---------- Dialoge ---------- */
 let okFn=null;
 function modal(html,cls){$('#dlg').className='dlg '+(cls||'');$('#dlg').innerHTML=html;$('#ov').classList.add('on')}
-function close(){$('#ov').classList.remove('on');$('#dlg').innerHTML='';pickDraw=null;sendSt=null}
+function close(){$('#ov').classList.remove('on');$('#dlg').innerHTML='';pickDraw=null;sendSt=null;tlSt=null}
 function ask(t,txt,ok,fn){okFn=fn;modal(`<h2>${esc(t)}</h2><p>${txt}</p><div class="row"><span class="grow"></span><button class="btn ghost" data-act="close">Abbrechen</button><button class="btn" data-act="ok">${esc(ok)}</button></div>`)}
 let tt;function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('on'),2800)}
 function settings(){const F=L.firma;const f=(k,l,ph)=>`<label>${l}<input id="fi-${k}" value="${esc(F[k])}" placeholder="${ph}"></label>`;
@@ -1043,6 +1118,33 @@ async function finish(sig){const o=cur();/* Version 53: früher erledigt als gep
 save(o,true);tab='rapport';render();scrollTo(0,0);const blob=await pdfBlob(o);if(blob)await ablegen(o,blob);return blob}
 async function pdfBlob(o){if(!window.jspdf){toast('PDF-Modul fehlt – App einmal mit Internet öffnen');return null}
 try{toast('PDF wird erstellt…');const d=await makePdf(o),b=d.output('blob');b.fotoFehlt=d.fotoFehlt||0;if(b.fotoFehlt)toast(fehltTxt(b.fotoFehlt));return b}catch(e){console.error(e);toast('PDF-Fehler: '+(e&&e.message||e));return null}}
+/* ---------- Interne Notiz (Version 56, Wunsch Toni) ----------
+   Eigenes PDF nur für Toni: Bemerkung – intern und Material, das zurück ans Lager geht. Liegt nach dem Abschliessen neben dem Rapport im
+   Kundenordner. Steht nie im Rapport und wird nie mitgeschickt. Nichts notiert = keine Datei. */
+const internDa=o=>!!String(o.bemerkung||'').trim()||matAlle(o).some(m=>matOffen(m)||matZur(m)>0);
+async function internBlob(o){if(!internDa(o)||!window.jspdf)return null;
+try{return(await makeIntern(o)).output('blob')}catch(e){console.error(e);toast('Die interne Notiz konnte nicht erstellt werden');return null}}
+async function makeIntern(o){const{jsPDF}=window.jspdf,d=new jsPDF({unit:'mm',format:'a4'}),F=L.firma,k=o.kunde,ab=o.abgeschlossen&&new Date(o.abgeschlossen.zeit);
+const W=210,M=16,CW=W-2*M,BOT=278,WINE=[14,95,134],GREY=[93,107,114],INK=[34,40,43];let y=14;
+const font=(s,w='normal',col=INK)=>{d.setFont('helvetica',w);d.setFontSize(s);d.setTextColor(...col)};
+const need=h=>{if(y+h>BOT){d.addPage();y=18}};
+const sec=t=>{need(18);y+=3;font(11.5,'bold',WINE);d.text(t,M,y);y+=2;d.setDrawColor(62,166,200);d.setLineWidth(.4);d.line(M,y,W-M,y);y+=5.5};
+const row=(t,v)=>{if(!v)return;need(6);font(9.5,'bold');d.text(t,M,y);font(10,'normal',GREY);const ls=d.splitTextToSize(String(v),CW-34);d.text(ls,M+34,y);y+=ls.length*4.5+1.6};
+const lg=await logoPng(),LH=lg?50/lg.r:0;if(lg)d.addImage(lg.u,'PNG',M-2,y-4,50,LH,'logo','FAST');else{font(14,'bold');d.text(F.name||'A. Corso Glas-Duschen',M,y+4)}
+font(22,'bold',WINE);d.text('Interne Notiz',W-M,y+5,{align:'right'});y+=Math.max(21,LH);
+font(9.5);d.text('Nur für das Büro – nicht für den Kunden',W-M,y-2.4,{align:'right'});d.setDrawColor(62,166,200);d.setLineWidth(.8);d.line(M,y,W-M,y);y+=8;
+row('Kunde',[full(o),[k.strasse,clean(k.plz+' '+k.ort)].filter(Boolean).join(', ')].filter(Boolean).join('\n'));
+row('Auftrag',[o.nr,o.teil,o.art].filter(Boolean).join('  ·  '));row('Hersteller',o.hersteller);row('Modell',o.modell);
+row('Datum',dLong(o.datum)+(ab?`, abgeschlossen am ${dShort(iso(ab))} um ${pad(ab.getHours())}:${pad(ab.getMinutes())}`:''));
+const bem=String(o.bemerkung||'').trim();if(bem){sec('Bemerkung');font(10.5);for(const ln of d.splitTextToSize(bem,CW)){need(5.2);d.text(ln,M,y);y+=5}}
+const liste=(t,rows)=>{if(!rows.length)return;sec(t);d.setFillColor(232,243,248);d.rect(M,y-4.2,CW,6.6,'F');font(9,'bold',WINE);d.text('Art.-Nr.',M+2,y);d.text('Bezeichnung',M+46,y);d.text('Menge',W-M-2,y,{align:'right'});y+=6.5;
+for(const[nr,bez,n]of rows){font(10);const a=d.splitTextToSize(nr||'–',42),b=d.splitTextToSize(bez||'–',CW-74),h=Math.max(a.length,b.length)*4.5;need(h+2.5);d.text(a,M+2,y);d.text(b,M+46,y);d.text(n,W-M-2,y,{align:'right'});y+=h+1.2;d.setDrawColor(220,232,238);d.setLineWidth(.2);d.line(M,y-2.6,W-M,y-2.6);y+=1.3}};
+const dl=duList(o),zeilen=(fn,nz)=>dl.flatMap(u=>u.material.filter(fn).map(m=>[m.nr,m.bez+(dl.length>1?` (${u.label})`:''),mtN(nz(m),m)]));
+liste('Zurück ans Lager',zeilen(m=>matZur(m)>0,matZur));
+liste('Vom Lieferschein, nicht zugeordnet',zeilen(matOffen,m=>num(m.gel)||mtQ(m)));
+const n=d.getNumberOfPages();for(let i=1;i<=n;i++){d.setPage(i);font(8,'normal',GREY);d.setDrawColor(215,230,236);d.setLineWidth(.2);d.line(M,286,W-M,286);
+d.text(`${F.name||'A. Corso Glas-Duschen'}  ·  Interne Notiz ${o.nr||''}${o.teil?' '+o.teil:''}  ·  ${full(o)}`,M,290.5);d.text(`Seite ${i} / ${n}`,W-M,290.5,{align:'right'})}
+return d}
 const fehltTxt=n=>(n===1?'1 Foto fehlt':n+' Fotos fehlen')+' im PDF (nur auf dem Aufnahme-Gerät)';
 let shareFile=null;
 async function sharePdf(o){const blob=await pdfBlob(o);if(!blob)return;shareFile=new File([blob],pdfName(o),{type:'application/pdf'});await shareNow(true)}
@@ -1098,7 +1200,7 @@ st.linkOk=false;st.urlInfo=auth!=='ok'?'Nur mit Microsoft-Anmeldung möglich.':!
 if(!st.urlInfo)st.linkOk=true;updSend(o);
 if(!st.linkOk&&auth==='ok'&&online())setTimeout(()=>linkPrep(L.orders[st.id]||o,st),4000)}
 async function linkMake(o){const st=sendSt;if(!st||!st.linkOk||st.linkBusy||st.url)return;st.linkBusy=true;st.urlInfo='Link wird erstellt…';updSend(o);
-try{const r=await gfetch(pathUrl(o.ordner+'/'+pdfName(o),':/createLink'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'view',scope:'anonymous'})});
+try{const r=await gfetch(pathUrl(o.ordner+'/'+pdfName(o),'/createLink'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'view',scope:'anonymous'})});
 const j=r.ok?await r.json():null;if(j&&j.link&&j.link.webUrl)st.url=j.link.webUrl;else st.urlInfo='Link nicht möglich (OneDrive '+r.status+').'}
 catch(e){st.urlInfo=e&&e.code==='login'?'Bitte bei Microsoft neu anmelden.':'Keine Verbindung zu OneDrive.'}
 st.linkBusy=false;if(st.url)st.linkOk=false;if(sendSt===st)updSend(o)}
@@ -1142,8 +1244,8 @@ const ax=lg?M+LW+4:M;font(8.5,'normal',GREY);const fl=[F.adresse,[telCH(F.tel),F
 if(!lg){font(14,'bold');d.text(F.name||'A. Corso Glas-Duschen',M,y+4);font(8.5,'normal',GREY)}
 fl.forEach((t,i)=>d.text(t,ax,(lg?y+LH-10:y+9)+i*3.8));
 font(22,'bold',WINE);d.text('Rapport',W-M,y+5,{align:'right'});
-/* Version 54 (Wunsch Toni): oben rechts nur der Techniker; Einsatz-Nr. und Auftragsart stehen im Block Auftrag, das Datum bei der Arbeitszeit */
-if(F.techniker){font(9.5);d.text('Techniker: '+F.techniker,W-M,y+11,{align:'right'})}
+/* Version 54/56 (Wunsch Toni): rechts nur der Techniker, auf der Höhe der Webadresse gleich über der blauen Linie; Einsatz-Nr. und Auftragsart stehen im Block Auftrag, das Datum bei der Arbeitszeit */
+if(F.techniker){font(9.5);d.text('Techniker: '+F.techniker,W-M,(lg?y+LH-10:y+9)+Math.max(0,fl.length-1)*3.8,{align:'right'})}
 const dl=duList(o),multi=dl.length>1;
 y+=Math.max(21,LH);d.setDrawColor(...RED);d.setLineWidth(.8);d.line(M,y,W-M,y);y+=8;
 /* Auftrag links, Kunde rechts (Version 54, Wunsch Toni) */
@@ -1160,8 +1262,8 @@ const cols=[['Datum',dShort(o.datum)||'–'],['Ankunft',z0.von||'–'],['Fertig'
 const cw=CW/4,lst=cols.length-1;cols.forEach(([l,v],i)=>{font(8.5,'normal',GREY);d.text(l,M+i*cw,y);font(i===lst?12:11,i===lst?'bold':'normal',i===lst?WINE:INK);d.text(String(v),M+i*cw,y+5.5)});y+=11;
 if(zs.length>1){font(9,'normal',GREY);d.text('Arbeitszeiten: '+zs.map(iv=>`${iv.von||'?'}–${iv.bis||'?'}`).join(',  '),M,y);y+=5.5}}
 /* Ausgeführte Arbeiten – bei mehreren Duschen ein Abschnitt pro Dusche */
-const mg=m=>(m.menge||'1')+(m.einheit?' '+m.einheit:'');
-for(const u of dl){const mat=u.material.filter(m=>m.bez||m.nr),dn=u.dienst.filter(m=>m.bez||m.code);
+const mg=m=>(m.menge||'1')+' '+(m.einheit||'Stk');
+for(const u of dl){const mat=u.material.filter(matUsed),dn=u.dienst.filter(m=>m.bez||m.code);
 if(multi){sec(u.label);if(u.loesung)y=kvCol(M,CW,[['Lösung',u.loesung]],y);
 need(10);font(9.5,'bold');d.text('Ausgeführte Arbeiten',M,y);y+=4.7;para(ohneDS(u.taetigkeiten))}
 else if(!isAb||String(u.taetigkeiten||'').trim()){sec('Ausgeführte Arbeiten');para(ohneDS(u.taetigkeiten))}
@@ -1201,14 +1303,27 @@ d.text(`${F.name||'A. Corso Glas-Duschen'}  ·  Rapport ${o.nr||''}${o.teil?' '+
 return d}
 
 /* ---------- Start ---------- */
-if(L.ui.view==='order'&&L.orders[L.ui.cur]){view='order';curId=L.ui.cur;tab=L.ui.tab||'einsatz'}
+/* Version 56 (Wunsch Toni): Beim Öffnen und nach dem Anmelden erscheinen die Aufträge von heute. Ein Auftrag bleibt nur offen, wenn die Seite
+   am gleichen Tag bloss neu geladen wurde (Update, «Aktualisieren», iPad hat die App im Hintergrund ausgelagert) oder seine Arbeitszeit läuft. */
+const DAKEY='rapport-ac-da',daSave=t=>{try{sessionStorage.setItem(DAKEY,t)}catch(e){}};
+let tagDa=iso(new Date());   // Tag, für den zuletzt auf heute gestellt wurde
+const laeuft=o=>!!o&&o.status!=='abgeschlossen'&&!!runTxt(o);
+function aufHeute(){tagDa=iso(new Date());daSave(tagDa);view='list';edit=false;listY=null;L.ui.day=tagDa;L.ui.q=''}
+{let da='';try{da=sessionStorage.getItem(DAKEY)||''}catch(e){}
+const o=L.ui.view==='order'&&L.orders[L.ui.cur],heute=iso(new Date(+L.ui.t||0))===tagDa;
+if(o&&heute&&(da===tagDa||laeuft(o))){view='order';curId=L.ui.cur;tab=L.ui.tab||'einsatz';daSave(tagDa)}else if(o||da!==tagDa)aufHeute()}
+/* neuer Tag, während die App im Hintergrund war (oder am PC offen blieb) */
+function neuerTag(nurListe){const a=document.activeElement,tippt=!!(a&&a.matches&&a.matches('input,textarea,select'));
+if(iso(new Date())===tagDa||$('#ov').classList.contains('on')||(nurListe&&(view!=='list'||tippt)))return;if(tippt)a.blur();aufHeute();render();scrollTo(0,0)}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')neuerTag()});
+setInterval(()=>{if(document.visibilityState==='visible')neuerTag(true)},30000);
 try{history.scrollRestoration='manual'}catch(e){}
 render();if(view==='list'&&!L.ui.day)scrollToToday();
 setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},15000);   // laufende Arbeitszeit
-(async()=>{await initAuth();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
+(async()=>{await initAuth();if(neuAn&&!(view==='order'&&laeuft(cur())))aufHeute();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=55;
+const APPV=56;
 /* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung);
    nach dem Knopf «Aktualisieren» melden, dass neu geladen wurde */
 try{const pv=+localStorage.getItem('rapport-ac-appv')||0,rf=sessionStorage.getItem('rapport-ac-refresh');sessionStorage.removeItem('rapport-ac-refresh');
@@ -1237,5 +1352,5 @@ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadSW||newV
 navigator.serviceWorker.register('sw.js').then(reg=>{swReg=reg;
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reg.update().catch(()=>{});tryReload()});
 setInterval(()=>{reg.update().catch(()=>{});tryReload()},5*60e3)}).catch(()=>{})}
-window.rapportDebug={L:()=>L,fill:()=>cntFill(),merge3:(b,l,s)=>merge3(b,l,s),sync:()=>syncAll(),edit:(id,fn)=>{const o=L.orders[id];fn(o);save(o)},out:it=>outAdd(it),outRun:()=>processOutbox(),outAll:()=>idb.all('out'),kOrd:o=>kOrd(o),pdfName:o=>pdfName(o),ki:id=>kiTxt(L.orders[id]),makePdf:id=>makePdf(L.orders[id]),send:()=>sendSt,mailto:url=>sendSt&&mailtoUrl(sendSt,url),sig:()=>mailSig(),inject:o=>{const n=norm(o,o.id);L.orders[n.id]=n;persist();render()},folderName:id=>folderName(L.orders[id]),match:(id,list)=>matchKunden(L.orders[id],list),put:(p,b,t)=>putFile(p,b,t),del:p=>gfetch(pathUrl(p),{method:'DELETE'}).then(r=>r.status),g:(u,opt)=>gfetch(u,opt),path:pathUrl,list:p=>listChildren(p),odScan:id=>odScan(L.orders[id]),odShow:(id,items)=>{odSt={oid:id,busy:false,sel:new Set(),typ:'vorher',items,root:odRoot(L.orders[id])};odDraw()}};
+window.rapportDebug={L:()=>L,fill:()=>cntFill(),merge3:(b,l,s)=>merge3(b,l,s),sync:()=>syncAll(),edit:(id,fn)=>{const o=L.orders[id];fn(o);save(o)},out:it=>outAdd(it),outRun:()=>processOutbox(),outAll:()=>idb.all('out'),kOrd:o=>kOrd(o),pdfName:o=>pdfName(o),ki:id=>kiTxt(L.orders[id]),makePdf:id=>makePdf(L.orders[id]),makeIntern:id=>makeIntern(L.orders[id]),send:()=>sendSt,mailto:url=>sendSt&&mailtoUrl(sendSt,url),sig:()=>mailSig(),inject:o=>{const n=norm(o,o.id);L.orders[n.id]=n;persist();render()},folderName:id=>folderName(L.orders[id]),match:(id,list)=>matchKunden(L.orders[id],list),put:(p,b,t)=>putFile(p,b,t),del:p=>gfetch(pathUrl(p),{method:'DELETE'}).then(r=>r.status),g:(u,opt)=>gfetch(u,opt),path:pathUrl,list:p=>listChildren(p),odScan:id=>odScan(L.orders[id]),odShow:(id,items)=>{odSt={oid:id,busy:false,sel:new Set(),typ:'vorher',items,root:odRoot(L.orders[id])};odDraw()}};
 }
