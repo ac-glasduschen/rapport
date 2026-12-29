@@ -212,6 +212,15 @@ function ladShow(o){const t=kartTxt(o)||'–',a=document.getElementById('ladTot'
 const ivs=o=>{const a=o.aufwand;return[{von:a.ankunft,bis:a.ende},...a.weitere]};
 const ivMin=iv=>{const s=mins(iv.von),e=mins(iv.bis);if(s==null||e==null)return null;let d=e-s;if(d<0)d+=1440;return d};
 const zwTxt=iv=>{const d=ivMin(iv||{});return d==null?'–':hf(q4(d))};
+/* Version 59 (Wunsch Toni): Uhrzeit in der Auftragsliste. Abgeschlossen = wirkliche Arbeitszeit (Ankunft bis Fertig) wie im Kalender,
+   sonst der geplante Termin. Die Reihenfolge am Tag geht nach dieser Uhrzeit, bei gleicher Uhrzeit Abholungen zuerst. Ein Zusatz-Rapport
+   steht nie mehr ohne Uhrzeit am Schluss: Er kommt nach seiner Uhrzeit vor oder nach den Hersteller-Auftrag, ohne Uhrzeit direkt danach. */
+const lz=o=>{const l=ivs(o).filter(x=>mins(x.von)!=null);
+return l.length&&(o.status==='abgeschlossen'||!o.zeitVon)?{von:l[0].von,bis:l[l.length-1].bis||''}:{von:o.zeitVon,bis:o.zeitBis}};
+function lKey(o){const t=x=>(v=>v?v.padStart(5,'0'):'')(lz(x).von),k=(x,r)=>(x.datum||'9')+(t(x)||'99')+r,rang=x=>x.art==='Abholung'?'0':'1';
+if(!zus(o))return k(o,rang(o));
+const b=L.orders[o.zusatzVon],nr='z'+(o.zusatzNr||1)+(o.teil||'');
+return b&&!zus(b)&&b.datum===o.datum&&(!t(o)||t(o)===t(b))?k(b,rang(b))+nr:k(o,'0')+nr}
 const runTxt=o=>{const all=ivs(o),l=all[all.length-1];return l.von&&!l.bis?durTxt(l.von,nowHM()):''};
 function calc(o){const a=o.aufwand;let sum=0,any=false;for(const iv of ivs(o)){const d=ivMin(iv);if(d!=null){sum+=d;any=true}}
 /* Pause und Fahrt werden nicht mehr erfasst: gezählt wird nur die Arbeitszeit (Timer bzw. Start–Ende) */
@@ -574,7 +583,7 @@ const today=iso(new Date());const q=(L.ui.q||'').toLowerCase().trim();
 let list=Object.values(L.orders);const tag=q?'':L.ui.day;   // Version 56: die Suche geht immer über alle Tage
 if(tag)list=list.filter(o=>o.datum===tag);
 if(q)list=list.filter(o=>[o.nr,o.auftragsnr,o.meldungsnr,o.abnr,o.bestellnr,o.bestelldaten,o.vgnr,o.abhol.name,o.abhol.ort,o.kunde.name,o.kunde.vorname,o.kunde.ort,o.kunde.strasse,o.beschreibung,o.modell,o.hersteller,...o.ladung.map(x=>x.txt+' '+x.nr)].join(' ').toLowerCase().includes(q));
-const key=o=>(o.datum||'9')+(o.zeitVon||'99'),abFirst=o=>o.art==='Abholung'?0:1,asc=(a,b)=>key(a).localeCompare(key(b))||abFirst(a)-abFirst(b);
+const asc=(a,b)=>{const x=lKey(a),y=lKey(b);return x<y?-1:x>y?1:0};   // Version 59
 const grp=l=>{const g=[];for(const o of l){const x=g[g.length-1];if(x&&x.d===o.datum)x.l.push(o);else g.push({d:o.datum,l:[o]})}return g};
 /* Version 23: kein "überfällig" mehr – ein Tag, an dem alle Einsätze abgeschlossen sind, heisst "erledigt".
    "Verlauf": alle Einsätze in einer Liste nach Datum (ältere oben); beim Öffnen steht heute oben, ältere sieht man durch Hochscrollen. */
@@ -597,11 +606,11 @@ $('#main').innerHTML=`<div id="banner">${bannerHtml()}</div><div id="lbody">${in
 <div class="dright"><button class="chip" data-act="today" aria-pressed="${L.ui.day===today}">Heute</button><button class="chip" data-act="allDays" aria-pressed="${!L.ui.day}">Verlauf</button><button class="sq" data-act="refresh" aria-label="Aktualisieren – App und Aufträge neu laden" title="Aktualisieren">${IC.sync}</button></div>
 </div></nav>`}
 function card(o){const done=o.status==='abgeschlossen';const adr=o.art==='Abholung'?[o.abhol.name,...abhAdr(o)].filter(Boolean).join(', '):[o.kunde.strasse,clean(`${o.kunde.plz} ${o.kunde.ort}`)].filter(Boolean).join(', ');
-const wait=(outSum[o.id]||[]).length,fl=o.folge.filter(x=>x!=='Erledigt');
+const wait=(outSum[o.id]||[]).length,fl=o.folge.filter(x=>x!=='Erledigt'),z=lz(o);
 return`<button class="card ${done?'done':''}" data-act="open" data-id="${esc(o.id)}"><span class="kind">${kindHtml(o.art)}</span>
 <span class="mid"><span class="meta">${esc(o.nr||(zus(o)?'Zusatzarbeit · eigene Rechnung':'ohne Nr.'))}${o.teil?' · '+esc(o.teil)+(o.dname?' – '+esc(o.dname):''):o.duschen.length?' · '+(o.duschen.length+1)+' Duschen':''}${o.meldungsnr?' · M: '+esc(o.meldungsnr):o.auftragsnr?' · Auftr. '+esc(o.auftragsnr):''}${o.hersteller?' · '+esc(o.hersteller):''}</span><b>${esc(nameVn(o))}</b>
-<span class="desc">${esc(o.beschreibung||o.modell||'')}</span><span class="ort">${esc(adr)}</span>${done?`<span class="ok">✓ erledigt${o.abgeschlossen&&!o.abgeschlossen.mitUnterschrift?' (ohne Unterschrift)':''}${wait?' · Ablage ausstehend':o.ablage&&o.ablage.status==='fertig'?' · in OneDrive':''}${fl.length?`<span class="todo"> · Noch offen: ${esc(fl.join(', '))}</span>`:''}</span>`:''}<span class="dur">${durTxt(o.zeitVon,o.zeitBis)}</span></span>
-<span class="time"><span>${esc(o.zeitVon||'–:–')}</span><i></i><span>${esc(o.zeitBis||'')}</span></span></button>`}
+<span class="desc">${esc(o.beschreibung||o.modell||'')}</span><span class="ort">${esc(adr)}</span>${done?`<span class="ok">✓ erledigt${o.abgeschlossen&&!o.abgeschlossen.mitUnterschrift?' (ohne Unterschrift)':''}${wait?' · Ablage ausstehend':o.ablage&&o.ablage.status==='fertig'?' · in OneDrive':''}${fl.length?`<span class="todo"> · Noch offen: ${esc(fl.join(', '))}</span>`:''}</span>`:''}<span class="dur">${durTxt(z.von,z.bis)}</span></span>
+<span class="time"><span>${esc(z.von||'–:–')}</span><i></i><span>${esc(z.bis||'')}</span></span></button>`}
 
 /* ---------- Ansicht: Einsatz ---------- */
 const kv=(k,v)=>v?`<div class="kv"><span>${k}</span><div>${v}</div></div>`:'';
@@ -727,7 +736,7 @@ modal(`<div class="row" style="margin:0 0 10px;flex-wrap:wrap"><h2 style="margin
 function tabAufwand(o){const a=o.aufwand,c=calc(o);
 const tin=(f,v,id)=>`<div class="row"><input id="${id}" type="time" data-f="${f}" value="${esc(v)}"><button class="btn" data-act="now" data-f="${f}">Jetzt</button></div>`;
 const all=ivs(o),last=all[all.length-1],run=!!(last.von&&!last.bis);
-const plan=o.zeitVon?`<p class="plan">Geplant: <b>${esc(o.zeitVon)}${o.zeitBis?'–'+esc(o.zeitBis):''}</b>${o.zeitBis?' · Dauer '+esc(durTxt(o.zeitVon,o.zeitBis))+' h':''}</p>`:'';
+const plan=o.zeitVon&&!zus(o)?`<p class="plan">Geplant: <b>${esc(o.zeitVon)}${o.zeitBis?'–'+esc(o.zeitBis):''}</b>${o.zeitBis?' · Dauer '+esc(durTxt(o.zeitVon,o.zeitBis))+' h':''}</p>`:'';
 const timer=!a.ankunft?`<button class="btn big" data-act="tStart">${IC.play} Arbeit starten</button>`
 :run?`<div class="run"><span>Arbeit läuft seit <b id="run">${runTxt(o)}</b> h</span><button class="btn big red" data-act="tStop">${IC.stop} Arbeit beenden</button></div>`
 :`<div class="run done"><span>✓ Arbeit beendet</span></div>`;   // nur Start und Stopp: keine Pausen, kein Weiterarbeiten
@@ -783,7 +792,14 @@ const zDienst=(o,k)=>`<div class="mats">${getPath(o,k).map((m,i)=>{const p=`${k}
 function zusNeu(o){const n=blank(),alt=zusOf(o);for(const f of['modell','loesung','kontakt','kontaktTel'])n[f]=o[f];
 n.kunde=Object.assign({},o.kunde);if(!n.kunde.email&&o.unterschrift&&o.unterschrift.email)n.kunde.email=o.unterschrift.email;
 n.id=o.id+'-z'+Date.now().toString(36);n.zusatzVon=o.id;n.zusatzNr=alt.reduce((a,x)=>Math.max(a,x.zusatzNr||1),0)+1;
-n.datum=rTag(o);n.bezahlung='Rechnung';save(n,true);return n}
+n.bezahlung='Rechnung';
+/* Version 59: gleicher Tag wie der Hersteller-Auftrag, auch wenn dessen Termin erst noch kommt, und von Anfang an mit Uhrzeit –
+   vorläufig das Ende der letzten Arbeit bei diesem Kunden (Fertig, sonst das geplante Ende) */
+n.datum=o.datum>hTag()&&!gTag(o.istDatum)&&!gTag(o.startTag)?o.datum:rTag(o);
+n.zeitVon=[o,...alt.filter(x=>x.datum===n.datum)].map(x=>mins(x.aufwand.ende)!=null?x.aufwand.ende:x.datum===n.datum?x.zeitBis:'').filter(Boolean).sort().pop()||'';
+save(n,true);return n}
+/* Version 59: Ein Zusatz-Rapport hat keinen Termin im Kalender. Ankunft und Fertig werden darum direkt als seine Uhrzeit gespeichert */
+function zZeit(o){const a=o.aufwand;if(!zus(o)||mins(a.ankunft)==null)return;o.zeitVon=a.ankunft;o.zeitBis=mins(a.ende)==null?'':a.ende}
 /* Kasten im Reiter Rapport des Hersteller-Auftrags bzw. Rückweg im Zusatz-Rapport */
 function zusBox(o){if(zus(o)){const b=L.orders[o.zusatzVon];return`<div class="intern zus"><h2>Zusatzarbeit über meine Firma</h2><p class="note" style="margin:0">Eigener Rapport${b?` zu <button class="lnk" data-act="open" data-id="${esc(b.id)}">${esc(b.nr||nameVn(b))}</button>`:''}. Hersteller, Nummern und Preise stehen nicht im Rapport für den Kunden.</p></div>`}
 if(!fuerHerst(o))return'';const l=zusOf(o);
@@ -1061,6 +1077,7 @@ if((f==='istDatum'||f==='abholDatum')&&el.value>hTag())return;   // Zukunft: nic
 setPath(o,f,el.value);if(f==='abholDatum'){o.abholHand=!!el.value;saveAuto(o)}
 if(f==='datum')o.istDatum=o.startTag='';   // geplanten Tag geändert
 if(f==='aufwand.ankunft'){if(!el.value)o.startTag='';else if(o.datum>=hTag())o.startTag=hTag()}
+if(f.startsWith('aufwand.'))zZeit(o);   // Version 59
 if(f.startsWith('kunde.')&&o.ordnerNeu){o.ordner='';o.ordnerNeu=false}if(f!=='abholDatum')save(o);
 if(f==='dname'||/^duschen\.\d+\.name$/.test(f)){const t=document.querySelector('.dtab[aria-pressed="true"]');if(t)t.innerHTML=dLbl(duList(o)[Math.min(duSel[o.id]||0,o.duschen.length)].label)+(o.status==='abgeschlossen'?' ✓':'')}
 if(f.startsWith('kunde.'))delete akten[o.id];
@@ -1104,7 +1121,7 @@ case'duGo':curId=v;duSel[v]=+b.dataset.j||0;tab='arbeiten';edit=false;render();s
 case'duDelEigen':{const base=L.orders[o.teilVon],t=o.teil||'Dusche';
 ask(`${t} löschen?`,`Der eigene Rapport für ${esc(t)}${o.dname?' ('+esc(o.dname)+')':''} wird mit Zeiten, Arbeiten und Fotos gelöscht.${o.status==='abgeschlossen'?' Das bereits abgelegte PDF im Kundenordner bleibt erhalten.':''}`,'Löschen',async()=>{
 await dropOrder(o);renumFam(base);if(base){curId=base.id;duSel[base.id]=0;tab='arbeiten'}else view='list';render();syncAll();toast(t+' gelöscht')});break}
-case'now':setPath(o,b.dataset.f,nowHM());if(b.dataset.f==='aufwand.ankunft'){o.startTag=hTag();o.istDatum=''}save(o);render();break;
+case'now':setPath(o,b.dataset.f,nowHM());if(b.dataset.f==='aufwand.ankunft'){o.startTag=hTag();o.istDatum=''}zZeit(o);save(o);render();break;
 case'set':setPath(o,b.dataset.f,v);save(o);render();break;
 case'pick':setPath(o,b.dataset.f,getPath(o,b.dataset.f)===v?'':v);save(o);render();break;
 case'catOpen':catModal(b.dataset.f);break;
@@ -1121,8 +1138,8 @@ case'zusNeu':{if(!o)break;const n=zusNeu(o);curId=n.id;tab='arbeiten';edit=false
 case'teilOpen':if(o)teileOpen(o,b.dataset.f);break;
 case'teilNimm':teileNimm(+v);break;
 case'delRow':getPath(o,b.dataset.f).splice(+v,1);save(o);render();break;
-case'tStart':{const a2=o.aufwand;if(!a2.ankunft){a2.ankunft=nowHM();o.startTag=hTag();o.istDatum=''}save(o);render();break}
-case'tStop':{const a2=o.aufwand,w=a2.weitere;if(w.length)w[w.length-1].bis=nowHM();else a2.ende=nowHM();save(o);render();break}
+case'tStart':{const a2=o.aufwand;if(!a2.ankunft){a2.ankunft=nowHM();o.startTag=hTag();o.istDatum=''}zZeit(o);save(o);render();break}
+case'tStop':{const a2=o.aufwand,w=a2.weitere;if(w.length)w[w.length-1].bis=nowHM();else a2.ende=nowHM();zZeit(o);save(o);render();break}
 case'folge':{const i=o.folge.indexOf(v);if(i<0)o.folge.push(v);else o.folge.splice(i,1);save(o);render();
 if(v===FEHLER&&i<0){const t=$('#nochTun');if(t){t.scrollIntoView({block:'center',behavior:'smooth'});t.focus({preventScroll:true})}}break}
 case'aktenReload':delete akten[o.id];render();break;
@@ -1206,7 +1223,7 @@ async function finish(sig){const o=cur();
 setIst(o,istTag(o));   // Version 53/57: an einem anderen Tag erledigt als geplant -> der Einsatz bekommt den echten Tag
 o.unterschrift=sig;o.status='abgeschlossen';o.abgeschlossen={zeit:new Date().toISOString(),mitUnterschrift:!!(sig&&sig.png)};
 {const a=o.aufwand,w=a.weitere;if(w.length){const l=w[w.length-1];if(l.von&&!l.bis)l.bis=nowHM()}else if(!a.ende)a.ende=nowHM()}
-save(o,true);tab='rapport';render();scrollTo(0,0);const blob=await pdfBlob(o);if(blob)await ablegen(o,blob);abhFolge(o);return blob}
+zZeit(o);save(o,true);tab='rapport';render();scrollTo(0,0);const blob=await pdfBlob(o);if(blob)await ablegen(o,blob);abhFolge(o);return blob}
 /* ---------- Version 57: Datum nach dem Abschliessen ändern (die Unterschrift bleibt) ---------- */
 function datOpen(o){const dt=(id,l,v)=>`<label>${l}<input type="date" id="${id}" value="${esc(v)}" max="${hTag()}"></label>`;
 modal(`<h2>Datum ändern</h2><p class="mut" style="margin-top:0">Im Rapport steht der Tag, an dem Sie es wirklich gemacht haben.</p>
@@ -1435,7 +1452,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();if(neuAn&&!(view==='order'&&laeuft(cur())))aufHeute();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=58;
+const APPV=59;
 /* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung);
    nach dem Knopf «Aktualisieren» melden, dass neu geladen wurde */
 try{const pv=+localStorage.getItem('rapport-ac-appv')||0,rf=sessionStorage.getItem('rapport-ac-refresh');sessionStorage.removeItem('rapport-ac-refresh');

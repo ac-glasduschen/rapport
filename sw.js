@@ -73,8 +73,10 @@
    «Datum ändern» auch danach (Unterschrift bleibt), ein geplantes Abholdatum erscheint nie mehr als «Abgeholt am …»;
    Dienstleistungen: ohne «Demontage» allein, «Demontage Runddusche / U-Kabine» in einer Zeile, dazu «Abholung» und «Bringen».
    Version 58: Zusatzarbeit über die eigene Firma – aus einem Hersteller-Auftrag ein eigener Rapport für denselben Kunden, mit Preis pro Zeile und Total
-   (nur in der App sichtbar); der Auftragstext mit den Notizen steht nicht mehr im Rapport-PDF, nur noch in der App. */
-const VERSION = 'rapport-ac-58';
+   (nur in der App sichtbar); der Auftragstext mit den Notizen steht nicht mehr im Rapport-PDF, nur noch in der App.
+   Version 59: Auftragsliste nach der wirklichen Arbeitszeit, sobald ein Auftrag abgeschlossen ist; ein Zusatz-Rapport hat von Anfang an
+   eine Uhrzeit und steht vor oder nach dem Hersteller-Auftrag statt am Schluss. */
+const VERSION = 'rapport-ac-59';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg', './apple-maps.svg',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js', './drops.js', './teile.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
