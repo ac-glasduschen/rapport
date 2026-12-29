@@ -83,7 +83,7 @@ const full=o=>clean(`${o.kunde.vorname} ${o.kunde.name}`);
 const nameVn=o=>clean(`${o.kunde.name} ${o.kunde.vorname}`)||'Ohne Namen';
 /* Kundenordner wie bisher in OneDrive: "Name Vorname, Strasse Nr, PLZ Ort" */
 const folderName=o=>{const k=o.kunde;return[clean(`${k.name} ${k.vorname}`),clean(k.strasse),clean(`${k.plz} ${k.ort}`)].filter(Boolean).join(', ').replace(/[. ]+$/,'')||'Ohne Namen'};
-const sfx=o=>(o.art==='Abholung'?' Abholung'+(n=>n>1?' '+n:'')(abhNr(o)):'')+(o.teil?' '+o.teil:'');   // Abholung, Montage und eigene Rapporte pro Dusche dürfen sich nicht überschreiben
+const sfx=o=>(o.art==='Abholung'?' Abholung'+(n=>n>1?' '+n:'')(abhNr(o)):'')+(zus(o)?' Zusatz'+(o.zusatzNr>1?' '+o.zusatzNr:''):'')+(o.teil?' '+o.teil:'');   // Abholung, Montage und eigene Rapporte pro Dusche dürfen sich nicht überschreiben
 const pdfName=o=>`Rapport ${rTag(o)||hTag()} ${nameVn(o)}${sfx(o)}.pdf`;
 const internName=o=>pdfName(o).replace(/^Rapport /,'Interne Notiz ');   // Version 56: eigenes PDF nur für Toni
 const stable=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.keys(x).sort().reduce((a,k2)=>(a[k2]=x[k2],a),{}):x);
@@ -374,7 +374,7 @@ async function pullSettings(){try{const t=await readText(L.cfg.appPfad+'/einstel
 if(L.firmaDirty){try{await putFile(L.cfg.appPfad+'/einstellungen.json',new Blob([JSON.stringify({firma:L.firma},null,2)]),'application/json');L.firmaDirty=false}catch(e){if(e&&(e.code==='login'||e.code==='net'))throw e}}
 /* Optionaler Katalog <appPfad>/katalog.json: {"material":[{"nr","bez","einheit"}],"dienst":[{"code","bez","einheit"}]} */
 if(!L.katalogT||Date.now()-L.katalogT>10*60000){try{const t=await readText(L.cfg.appPfad+'/katalog.json');L.katalogT=Date.now();
-if(t){const v=JSON.parse(t);if(v&&typeof v==='object')L.katalog={material:Array.isArray(v.material)?v.material:[],dienst:Array.isArray(v.dienst)?v.dienst:[]}}else L.katalog=null}catch(e){if(e&&e.code==='login')throw e}}}
+if(t){const v=JSON.parse(t);if(v&&typeof v==='object')L.katalog={material:Array.isArray(v.material)?v.material:[],dienst:Array.isArray(v.dienst)?v.dienst:[],preise:isO(v.preise)?v.preise:{}}}else L.katalog=null}catch(e){if(e&&e.code==='login')throw e}}}
 const timers={};
 function save(o,quick){o.geaendert=new Date().toISOString();L.orders[o.id]=o;L.dirty[o.id]=1;persist();clearTimeout(timers.s);
 timers.s=setTimeout(syncAll,quick?100:1500);if(auth==='ok')setSync('busy')}
@@ -551,7 +551,7 @@ function renderHeader(){
 const right=`<div class="hdr-r"><div class="sync" id="sync"><span></span><i></i></div><button class="ki" data-act="ki" aria-label="KI-Helfer – Fragen an Claude" title="KI-Helfer">${KI_SVG}</button></div>`;   // KI-Knopf rechts neben dem OneDrive-Status (Version 40)
 if(view==='list'){$('#hd').innerHTML=`<div class="wrap bar"><button class="ib" data-act="settings" aria-label="Einstellungen"><img class="logo" src="logo.png" alt="AC Corso Glas-Duschen"></button><h1>Aufträge</h1>${right}</div>`}
 else{const o=cur();const tabs=[['einsatz','Einsatz'],['aufwand','Aufwand'],['arbeiten','Arbeiten'],['fotos',`Fotos (${o.fotos.length})`],['rapport','Rapport'],['verlauf','History']];
-$('#hd').innerHTML=`<div class="wrap bar"><button class="ib" data-act="back" aria-label="Zurück">${IC.back}</button><h1>${esc(o.nr||'Neuer Einsatz')}<small>${esc(nameVn(o))}${o.teil?' · '+esc(o.teil)+(o.dname?' – '+esc(o.dname):''):''}</small></h1>${right}</div>
+$('#hd').innerHTML=`<div class="wrap bar"><button class="ib" data-act="back" aria-label="Zurück">${IC.back}</button><h1>${esc(o.nr||(zus(o)?'Zusatzarbeit':'Neuer Einsatz'))}<small>${esc(nameVn(o))}${o.teil?' · '+esc(o.teil)+(o.dname?' – '+esc(o.dname):''):''}</small></h1>${right}</div>
 <div class="wrap tabs" role="tablist">${tabs.map(([k,t])=>`<button role="tab" data-act="tab" data-v="${k}" aria-selected="${tab===k}">${esc(t)}</button>`).join('')}</div>`}
 setSync();document.documentElement.style.setProperty('--hh',$('#hd').offsetHeight+'px')}
 function bannerHtml(){const wait=Object.values(outSum).reduce((a,b)=>a+b.length,0);let h='';
@@ -599,7 +599,7 @@ $('#main').innerHTML=`<div id="banner">${bannerHtml()}</div><div id="lbody">${in
 function card(o){const done=o.status==='abgeschlossen';const adr=o.art==='Abholung'?[o.abhol.name,...abhAdr(o)].filter(Boolean).join(', '):[o.kunde.strasse,clean(`${o.kunde.plz} ${o.kunde.ort}`)].filter(Boolean).join(', ');
 const wait=(outSum[o.id]||[]).length,fl=o.folge.filter(x=>x!=='Erledigt');
 return`<button class="card ${done?'done':''}" data-act="open" data-id="${esc(o.id)}"><span class="kind">${kindHtml(o.art)}</span>
-<span class="mid"><span class="meta">${esc(o.nr||'ohne Nr.')}${o.teil?' · '+esc(o.teil)+(o.dname?' – '+esc(o.dname):''):o.duschen.length?' · '+(o.duschen.length+1)+' Duschen':''}${o.meldungsnr?' · M: '+esc(o.meldungsnr):o.auftragsnr?' · Auftr. '+esc(o.auftragsnr):''}${o.hersteller?' · '+esc(o.hersteller):''}</span><b>${esc(nameVn(o))}</b>
+<span class="mid"><span class="meta">${esc(o.nr||(zus(o)?'Zusatzarbeit · eigene Rechnung':'ohne Nr.'))}${o.teil?' · '+esc(o.teil)+(o.dname?' – '+esc(o.dname):''):o.duschen.length?' · '+(o.duschen.length+1)+' Duschen':''}${o.meldungsnr?' · M: '+esc(o.meldungsnr):o.auftragsnr?' · Auftr. '+esc(o.auftragsnr):''}${o.hersteller?' · '+esc(o.hersteller):''}</span><b>${esc(nameVn(o))}</b>
 <span class="desc">${esc(o.beschreibung||o.modell||'')}</span><span class="ort">${esc(adr)}</span>${done?`<span class="ok">✓ erledigt${o.abgeschlossen&&!o.abgeschlossen.mitUnterschrift?' (ohne Unterschrift)':''}${wait?' · Ablage ausstehend':o.ablage&&o.ablage.status==='fertig'?' · in OneDrive':''}${fl.length?`<span class="todo"> · Noch offen: ${esc(fl.join(', '))}</span>`:''}</span>`:''}<span class="dur">${durTxt(o.zeitVon,o.zeitBis)}</span></span>
 <span class="time"><span>${esc(o.zeitVon||'–:–')}</span><i></i><span>${esc(o.zeitBis||'')}</span></span></button>`}
 
@@ -660,10 +660,10 @@ const mat=kv('Materialstandort',(mo?`<span class="v" id="matOrt"${!closed&&imMar
 +(closed?(kt?` · <b>${esc(kt)}</b>`:''):`<div class="karts">${cntKeys(o).map(k=>stepHtml(o,k)).join('')}</div>`)
 +(imMarkt(o)&&ab?`<div class="abd">${openBtn(ab,'Einsatz Abholung öffnen')}</div>`:''));
 const kon=[esc(o.kontakt),telA(o.kontaktTel)].filter(Boolean).join(' · ');
-cols=`<div><h2>Einsatz</h2>${kv('Auftragsart',esc(o.art))}${kv('Hersteller',esc(o.hersteller)||'Direktauftrag')}${nums}${kv('Modell',esc(o.modell)||'<span class="mut">noch offen</span>')}${o.art==='Ausmass'?'':mat}</div>
+cols=`<div><h2>Einsatz</h2>${kv('Auftragsart',esc(o.art))}${kv('Hersteller',esc(o.hersteller)||'Direktauftrag')}${nums}${kv('Modell',esc(o.modell)||'<span class="mut">noch offen</span>')}${o.art==='Ausmass'||zus(o)?'':mat}</div>
 <div><h2>Kunde / Objektadresse</h2>${kv('Name',esc(full(o))||'–')}${kv('Adresse',adrHtml(adr))}${kv('Telefon',telA(k.tel))}${kv('E-Mail',mailA(k.email))}${kv('Kontaktperson',kon)}${pdfBox(o)}</div>`}
 return`<div class="info">${cols}</div>
-<hr class="rule"><h2>Auftrag – Beschreibung</h2><p class="txt">${esc(o.beschreibung)||(hasLad(o)?'':'<span class="mut">–</span>')}</p>${hasLad(o)?ladHtml(o,closed):''}
+<hr class="rule"><h2>Auftrag – Beschreibung <span class="mut" style="font:400 15px 'Source Sans 3',sans-serif">– nur für Sie, steht nicht im Rapport</span></h2><p class="txt">${esc(o.beschreibung)||(hasLad(o)?'':'<span class="mut">–</span>')}</p>${hasLad(o)?ladHtml(o,closed):''}
 <h2>Auftrag – Anweisungen</h2><p class="txt">${esc(o.anweisungen)||'<span class="mut">–</span>'}</p>
 <div class="row" style="margin-top:24px"><button class="btn" data-act="edit">Einsatzdaten bearbeiten</button></div>`}
 /* ---------- Verlauf: frühere Einsätze + Kundenordner ---------- */
@@ -738,7 +738,7 @@ return`<h2>Arbeitszeit</h2>${plan}<div class="timer">${timer}</div>
 const totalHtml=c=>`<div><span>Arbeitszeit total</span><b>${hf(c.arbH)}</b></div>`;
 function updAufwand(o){const t=$('#total');if(t)t.innerHTML=totalHtml(calc(o));const all=ivs(o);document.querySelectorAll('[data-zw]').forEach(el=>{el.textContent=zwTxt(all[+el.dataset.zw])})}
 /* Dienstleistungen: Bezeichnung | Menge (ohne Code, ohne Einheit). Material: siehe matHtml */
-function linesHtml(o,k){if(k.endsWith('material'))return matHtml(o,k);const rows=getPath(o,k);
+function linesHtml(o,k){if(k.endsWith('material'))return matHtml(o,k);if(zus(o))return zDienst(o,k);const rows=getPath(o,k);
 return`<div class="lines d">${rows.length?'<div class="lh"><span>Bezeichnung</span><span>Menge</span><span></span></div>':''}
 ${rows.map((m,i)=>`<div class="li"><input data-f="${k}.${i}.bez" value="${esc(m.bez||m.code)}" aria-label="Dienstleistung"><input data-f="${k}.${i}.menge" inputmode="decimal" value="${esc(m.menge)}" aria-label="Menge"><button class="del" data-act="delRow" data-f="${k}" data-v="${i}" aria-label="Zeile löschen">${IC.x}</button></div>`).join('')}</div>`}
 /* ---------- Material: gebraucht / zurück ans Lager (Version 56, Wunsch Toni) ----------
@@ -753,6 +753,43 @@ const mtSt=m=>m.st==='offen'?'offen':m.st==='lager'||mtNull(m)?'lager':'ok';
 const matUsed=m=>matDa(m)&&mtSt(m)==='ok',matOffen=m=>matDa(m)&&m.st==='offen';
 const matZur=m=>!matDa(m)||m.st==='offen'?0:mtSt(m)==='lager'?num(m.gel)||num(m.vor)||1:Math.max(0,num(m.gel)-mtQ(m));
 const matAlle=o=>duList(o).flatMap(u=>u.material);
+/* ---------- Zusatzarbeit über die eigene Firma (Version 58, Wunsch Toni) ----------
+   Aus einem Auftrag für den Hersteller entsteht ein eigener Rapport nur mit Kunde, Adresse, Modell und Lösung – ohne Hersteller, Nummern und Notizen.
+   zusatzVon = id des Hersteller-Auftrags, zusatzNr = 1, 2 … Jede Zeile hat dazu preis (CHF pro Einheit). Die Preise sieht nur Toni in der App,
+   sie sind die Grundlage für die Rechnung und stehen nicht im Rapport-PDF. Vorschlag beim Hinzufügen: der zuletzt verwendete Preis,
+   sonst katalog.json in OneDrive {"preise":{"<Bezeichnung>":"<CHF>"}} – nie Preise in den Programmcode schreiben (er ist öffentlich). */
+const zus=o=>!!o.zusatzVon,SZEIT='Servicezeit';
+const fuerHerst=o=>!zus(o)&&o.art!=='Abholung'&&(/duschservice/i.test(o.hersteller||'')||/^DS\d/i.test(o.nr||'')||o.bezahlung==='Abrechnung über Hersteller');
+const zusOf=o=>Object.values(L.orders).filter(x=>x.zusatzVon===o.id&&!x.teilVon).sort((a,b)=>(a.zusatzNr||1)-(b.zusatzNr||1));
+const chf=v=>{const n=parseFloat(String(v??'').replace(/['’\s]/g,'').replace(',','.'));return isFinite(n)?n:0};
+const fr=n=>(Math.round(n*100)/100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,'’');
+const hatPreis=m=>/\d/.test(String(m.preis??''));
+const zMenge=m=>String(m.menge??'').trim()===''?1:Math.max(0,num(m.menge));
+const zBetrag=m=>Math.round(zMenge(m)*chf(m.preis)*100)/100;
+const zZeilen=o=>duList(o).flatMap(u=>[...u.dienst.filter(m=>m.bez||m.code),...u.material.filter(matUsed)]);
+const zTotal=o=>zZeilen(o).reduce((s,m)=>s+zBetrag(m),0);
+function zVorschlag(k,m){const key=rowKey(k,m),f=k.endsWith('material')?'material':'dienst';
+for(const x of Object.values(L.orders).filter(zus).sort((a,b)=>String(b.geaendert).localeCompare(String(a.geaendert)))){const r=duList(x).flatMap(u=>u[f]).find(y=>rowKey(k,y)===key&&hatPreis(y));if(r)return String(r.preis)}
+return String(((L.katalog||{}).preise||{})[m.bez]??'')}
+/* neue Zeile: feste id (Zusammenführen zwischen Geräten), Preis-Vorschlag, Servicezeit mit den Stunden aus dem Aufwand */
+function zNeu(o,k,r){if(!zus(o))return r;if(!r.id)r.id=rid();if(!hatPreis(r))r.preis=zVorschlag(k,r);
+if(r.bez===SZEIT&&!k.endsWith('material')){r.einheit='h';const h=calc(o).arbH;if(h)r.menge=n2s(h)}return r}
+const zPreis=(p,m)=>`<label class="zp"><span>CHF</span><input data-f="${p}.preis" inputmode="decimal" value="${esc(m.preis)}" placeholder="Preis" aria-label="Preis pro Einheit in Franken" autocomplete="off"></label><span class="zt" data-zt="${p}">${zZt(m)}</span>`;
+const zZt=m=>m.st==='offen'||mtNull(m)?'–':hatPreis(m)?'= '+fr(zBetrag(m)):'<span class="zf">Preis fehlt</span>';
+const zTotHtml=o=>`<div><span>Total für die Rechnung</span><b>CHF ${fr(zTotal(o))}</b></div>`;
+function zShow(o){if(!zus(o))return;document.querySelectorAll('[data-zt]').forEach(e=>{const m=getPath(o,e.dataset.zt);if(m)e.innerHTML=zZt(m)});const t=$('#zTot');if(t)t.innerHTML=zTotHtml(o)}
+const zDienst=(o,k)=>`<div class="mats">${getPath(o,k).map((m,i)=>{const p=`${k}.${i}`;return`<div class="mat"><div class="m1 z"><input data-f="${p}.bez" value="${esc(m.bez||m.code)}" placeholder="Bezeichnung" aria-label="Dienstleistung" autocomplete="off"><button class="del" data-act="delRow" data-f="${k}" data-v="${i}" aria-label="Zeile löschen">${IC.x}</button></div>
+<div class="m2"><label class="zp zm"><input data-f="${p}.menge" inputmode="decimal" value="${esc(m.menge)}" aria-label="Menge" autocomplete="off"><span>${esc(m.einheit||'×')}</span></label>${zPreis(p,m)}</div></div>`}).join('')}</div>`;
+function zusNeu(o){const n=blank(),alt=zusOf(o);for(const f of['modell','loesung','kontakt','kontaktTel'])n[f]=o[f];
+n.kunde=Object.assign({},o.kunde);if(!n.kunde.email&&o.unterschrift&&o.unterschrift.email)n.kunde.email=o.unterschrift.email;
+n.id=o.id+'-z'+Date.now().toString(36);n.zusatzVon=o.id;n.zusatzNr=alt.reduce((a,x)=>Math.max(a,x.zusatzNr||1),0)+1;
+n.datum=rTag(o);n.bezahlung='Rechnung';save(n,true);return n}
+/* Kasten im Reiter Rapport des Hersteller-Auftrags bzw. Rückweg im Zusatz-Rapport */
+function zusBox(o){if(zus(o)){const b=L.orders[o.zusatzVon];return`<div class="intern zus"><h2>Zusatzarbeit über meine Firma</h2><p class="note" style="margin:0">Eigener Rapport${b?` zu <button class="lnk" data-act="open" data-id="${esc(b.id)}">${esc(b.nr||nameVn(b))}</button>`:''}. Hersteller, Nummern und Preise stehen nicht im Rapport für den Kunden.</p></div>`}
+if(!fuerHerst(o))return'';const l=zusOf(o);
+return`<div class="intern zus"><h2>Zusatzarbeit über meine Firma</h2><p class="note" style="margin:0 0 10px">Etwas gemacht, das nicht der Hersteller bezahlt? Eigener Rapport mit Preisen für denselben Kunden.</p>
+${l.map(x=>`<button class="btn plain zl" data-act="open" data-id="${esc(x.id)}"><span>Zusatz-Rapport${l.length>1?' '+(x.zusatzNr||1):''}${x.status==='abgeschlossen'?' ✓':' – offen'}</span><b>CHF ${fr(zTotal(x))}</b></button>`).join('')}
+<button class="btn ${l.length?'ghost':''}" data-act="zusNeu">+ ${l.length?'Weiterer Zusatz-Rapport':'Zusatz-Rapport eröffnen'}</button></div>`}
 /* gebrauchte Anzahl setzen; 0 = alles zurück ans Lager */
 function mtSet(m,n){if(n>0){m.menge=n2s(n);m.st='';delete m.vor}else{if(mtSt(m)!=='lager'&&!num(m.gel))m.vor=n2s(mtQ(m));m.menge='0';m.st='lager'}}
 const mtN=(n,m)=>n2s(n)+' '+(m.einheit||'Stk');
@@ -761,7 +798,7 @@ return s==='offen'?`Geliefert: ${mtN(g||mtQ(m),m)} – bitte antippen`:s==='lage
 const mtBtn=(p,s,x,t)=>`<button class="btn ghost lst ${x==='ok'?'ok':'gelassen'}${s===x?' on':''}" data-act="matSt" data-f="${p}" data-s="${x}" aria-pressed="${s===x}">${t}</button>`;
 function matHtml(o,k){return`<div class="mats">${getPath(o,k).map((m,i)=>{const p=`${k}.${i}`,s=mtSt(m);
 return`<div class="mat ${s}" data-mat="${p}"><div class="m1"><input data-f="${p}.nr" value="${esc(m.nr)}" placeholder="Art.-Nr." aria-label="Artikelnummer" autocomplete="off"><input class="mbez" data-f="${p}.bez" value="${esc(m.bez)}" placeholder="Bezeichnung" aria-label="Bezeichnung" autocomplete="off"><button class="del" data-act="delRow" data-f="${k}" data-v="${i}" aria-label="Zeile löschen">${IC.x}</button></div>
-<div class="m2"><span class="mst">${mtBtn(p,s,'ok','✓ Gebraucht')}${mtBtn(p,s,'lager','Zurück ans Lager')}</span><span class="mn"><span class="kart sm"><button class="btn ghost" data-act="matK" data-f="${p}" data-v="-1" aria-label="Eins weniger">−</button><input data-f="${p}.menge" inputmode="decimal" value="${esc(m.menge)}" aria-label="Gebrauchte Menge" autocomplete="off"><button class="btn ghost" data-act="matK" data-f="${p}" data-v="1" aria-label="Eins mehr">+</button></span><input class="meh" data-f="${p}.einheit" list="einhL" value="${esc(m.einheit)}" placeholder="Stk" aria-label="Einheit" autocomplete="off"></span><span class="mh">${esc(mtHint(m))}</span></div></div>`}).join('')}</div>`}
+<div class="m2"><span class="mst">${mtBtn(p,s,'ok','✓ Gebraucht')}${mtBtn(p,s,'lager','Zurück ans Lager')}</span><span class="mn"><span class="kart sm"><button class="btn ghost" data-act="matK" data-f="${p}" data-v="-1" aria-label="Eins weniger">−</button><input data-f="${p}.menge" inputmode="decimal" value="${esc(m.menge)}" aria-label="Gebrauchte Menge" autocomplete="off"><button class="btn ghost" data-act="matK" data-f="${p}" data-v="1" aria-label="Eins mehr">+</button></span><input class="meh" data-f="${p}.einheit" list="einhL" value="${esc(m.einheit)}" placeholder="Stk" aria-label="Einheit" autocomplete="off"></span>${zus(o)?zPreis(p,m):''}<span class="mh">${esc(mtHint(m))}</span></div></div>`}).join('')}</div>`}
 /* Zeile an Ort und Stelle auffrischen (kein Neuzeichnen, damit Tippen und Tastatur nicht gestört werden) */
 function matShow(o,p,tippt){const m=getPath(o,p),el=document.querySelector(`[data-mat="${p}"]`);if(!m||!el)return;const s=mtSt(m);
 if(tippt&&s==='lager')return;   // «0» kann der Anfang von «0,5» sein – erst nach der Eingabe umstellen
@@ -771,7 +808,7 @@ el.querySelector('.mh').textContent=mtHint(m);const q=el.querySelector('.kart in
    Nur eigene Aufträge (nicht Duschservice). Gelesen werden PDF aus dem Kundenordner (Lieferschein, Auftragsbestätigung, Ersatzteile …) mit teile.js,
    ganz auf dem Gerät. Bei einem eigenen Service ohne Material übernimmt die App den neusten Lieferschein selbst (höchstens 120 Tage alt).
    Die Teile stehen zuerst auf 'offen' und kommen erst nach dem Antippen von «Gebraucht» in den Rapport. o.teileQ = übernommene PDF. */
-const direkt=o=>!/^(Abholung|Ausmass|Bringen)$/.test(o.art)&&!/duschservice/i.test(o.hersteller||'')&&!/^DS\d/i.test(o.nr||'');
+const direkt=o=>!zus(o)&&!/^(Abholung|Ausmass|Bringen)$/.test(o.art)&&!/duschservice/i.test(o.hersteller||'')&&!/^DS\d/i.test(o.nr||'');
 const istPdf=f=>!!f.file&&/\.pdf$/i.test(f.name)&&!/^(rapport|interne notiz)/i.test(f.name),istLS=f=>istPdf(f)&&/liefer|auftragsbest|ersatzteil|bestell|packliste|pickliste/i.test(f.name);
 const lsNeu=(a,b)=>String(b.lastModifiedDateTime).localeCompare(String(a.lastModifiedDateTime));
 async function teileAus(id,f,k){let blob;try{const r=await fetch(f['@microsoft.graph.downloadUrl']);if(!r.ok)throw 0;blob=await r.blob()}catch(e){throw{code:'net'}}
@@ -815,6 +852,7 @@ allRows('material').slice().sort((a,b)=>String(a.bez).localeCompare(String(b.bez
 function dienstCatalog(){const seen=new Set(),out=[];const add=(code,bez,einheit,gr)=>{const x={code:String(code||''),bez:String(bez||''),einheit:'',gr};if(!x.bez&&!x.code)return;const k=rowKey('dienst',x);if(seen.has(k))return;seen.add(k);out.push(x)};
 /* Version 54 (Wunsch Toni): nur noch eine Liste, ohne «Katalog», «Dienstleistungen der Hersteller» und «Früher verwendet» */
 DIENST.forEach(b=>add(codeVon(b),b,'','Dienstleistungen'));
+if(cur()&&zus(cur()))add(codeVon(SZEIT),SZEIT,'h','Dienstleistungen');   // Version 58: Arbeitszeit verrechnen, nur im Zusatz-Rapport
 ((L.katalog||{}).dienst||[]).forEach(d=>d&&add(d.code,d.bez,d.einheit,'Dienstleistungen'));
 return out.sort((a,b)=>(a.bez||a.code).localeCompare(b.bez||b.code,'de'))}   // Version 55: alphabetisch, auch die Einträge aus katalog.json
 let pickItems=[];
@@ -856,7 +894,8 @@ return`<div class="dcard">${tabs}<div class="dpanel">${head}<div class="dbody">
 <button class="add" data-act="catOpen" data-f="${p}dienst">+ Dienstleistung hinzufügen</button>
 <h2>Material</h2><p class="note" id="matNote" style="margin:0 0 4px"${u.material.some(matOffen)?'':' hidden'}>Vom Lieferschein übernommen. Bei jedem Teil «Gebraucht» oder «Zurück ans Lager» antippen. Was nicht angetippt ist, steht nicht im Rapport.</p>${linesHtml(o,p+'material')}
 <button class="add" data-act="catOpen" data-f="${p}material">+ Material hinzufügen</button>${direkt(o)?`<button class="add" data-act="teilOpen" data-f="${p}material">+ Ersatzteile vom Lieferschein übernehmen</button>`:''}</div></div></div>
-<h2>Bezahlung${n?' <span class="mut" style="font:400 15px \'Source Sans 3\',sans-serif">– für den ganzen Einsatz</span>':''}</h2><div class="opts">${ZAHL.map(x=>`<button class="opt" data-act="pick" data-f="bezahlung" data-v="${x}" aria-pressed="${o.bezahlung===x}">${x}</button>`).join('')}</div>
+${zus(o)?`<div class="total" id="zTot" style="margin-top:22px">${zTotHtml(o)}</div><p class="note">Preise und Total sehen nur Sie. Im Rapport für den Kunden stehen sie nicht.</p>`:''}
+<h2>Bezahlung${n?' <span class="mut" style="font:400 15px \'Source Sans 3\',sans-serif">– für den ganzen Einsatz</span>':''}</h2><div class="opts">${ZAHL.filter(x=>!zus(o)||x!=='Abrechnung über Hersteller').map(x=>`<button class="opt" data-act="pick" data-f="bezahlung" data-v="${x}" aria-pressed="${o.bezahlung===x}">${x}</button>`).join('')}</div>
 <div class="intern"><h2>Bemerkung – intern</h2><p class="note" style="margin:0 0 8px">Nur für Sie, steht nicht im Rapport für den Kunden. Beim Abschliessen kommt sie als eigenes PDF «Interne Notiz» in den Kundenordner.</p><textarea data-f="bemerkung" placeholder="z. B. Wand nicht im Lot, Nachbestellung nötig…">${esc(o.bemerkung)}</textarea></div>
 <datalist id="einhL">${EINH.map(x=>`<option value="${x}"></option>`).join('')}</datalist>`}
 /* Fotos: zwei Felder nebeneinander – links Vorher, rechts Nachher – je mit Kamera und Galerie */
@@ -885,12 +924,14 @@ async function dropOrder(o){for(const f of o.fotos)idb.del(f.id);for(const[k,x]o
 delete L.orders[o.id];delete L.dirty[o.id];if(L.meta[o.id])L.gone[o.id]=1;idb.del(baseKey(o.id));persist();await refreshOutSum()}
 function duCopy(o){const base=o.teilVon||o.id,k=famOf(o).reduce((s,x)=>s+1+x.duschen.length,0)+1,n=blank();
 for(const f of['nr','datum','istDatum','startTag','zeitVon','zeitBis','art','kontakt','kontaktTel','auftragsnr','meldungsnr','abnr','hersteller','materialTyp','materialort','abholDatum','abholHand','kartons','glaeser','pakete','beschreibung','anweisungen','ordner','ordnerNeu','bestellnr','bestelldaten','vgnr'])n[f]=o[f];
+if(zus(o)){n.zusatzVon=o.zusatzVon;n.zusatzNr=o.zusatzNr;n.bezahlung=o.bezahlung}
 n.kunde=Object.assign({},o.kunde);n.abhol=Object.assign({},o.abhol);n.id=base+'-d'+k;while(L.orders[n.id])n.id+='x';n.teil='Dusche '+k;n.teilVon=base;
 if(!o.teil&&o.status!=='abgeschlossen'){o.teil='Dusche 1';save(o)}
 save(n);return n}
 function missing(o){const m=[];const a=o.aufwand;if(o.art==='Abholung'){if(!kartTxt(o))m.push('Anzahl Kartons (im Reiter Einsatz)');return m}   // Abholung ist pauschal: nur die Kartons
 if(!a.ankunft||!a.ende)m.push('Arbeitszeit (Ankunft und Fertig)');
-const dl=duList(o);for(const u of dl){const sx=dl.length>1?` (Dusche ${u.nr})`:'';if(!String(u.taetigkeiten||'').trim())m.push('Tätigkeiten'+sx);if(!u.loesung)m.push('Lösung'+sx);const mo=u.material.filter(matOffen).length;if(mo)m.push(`Material${sx}: ${mo===1?'1 Teil':mo+' Teile'} noch nicht angetippt (gebraucht oder zurück ans Lager)`)}if(!o.bezahlung)m.push('Bezahlung');
+const dl=duList(o);for(const u of dl){const sx=dl.length>1?` (Dusche ${u.nr})`:'';if(!String(u.taetigkeiten||'').trim())m.push('Tätigkeiten'+sx);if(!u.loesung&&!zus(o))m.push('Lösung'+sx);const mo=u.material.filter(matOffen).length;if(mo)m.push(`Material${sx}: ${mo===1?'1 Teil':mo+' Teile'} noch nicht angetippt (gebraucht oder zurück ans Lager)`)}if(!o.bezahlung)m.push('Bezahlung');
+if(zus(o)){const z=zZeilen(o),f=z.filter(x=>!hatPreis(x));if(!z.length)m.push('Dienstleistung oder Material mit Preis');else if(f.length)m.push('Preis bei: '+f.map(x=>esc(x.bez||x.nr||x.code)).join(', '))}
 if(imMarkt(o)&&!abgeholt(o).weg)m.push('Abholdatum der Ware (im Reiter Einsatz)');
 if(o.folge.includes(FEHLER)&&!String(o.nochTun||'').trim())m.push('Anmerkung zur Fehlermeldung');if(o.art==='Ausmass'){if(!o.fotos.some(f=>f.typ==='vorher'&&!f.vid))m.push('Vorher-Foto')}else if(!o.fotos.some(f=>f.typ==='nachher'&&!f.vid))m.push('Nachher-Foto');if(!o.kunde.name)m.push('Kundenname');return m}
 function folderBox(o){const f=o.ordner;const shown=f?f.split('/').slice(-2).join(' / '):'';
@@ -902,7 +943,7 @@ ${isAb?'':kv('Arbeitszeit',esc(ivs(o).filter(iv=>iv.von).map(iv=>iv.von+'–'+(i
 ${duList(o).map((u,j,all)=>(all.length>1?`<h3 class="dsum">${esc(u.label)}</h3>`:kv('Dusche',esc(u.name)))+kv('Lösung',esc(u.loesung))+kv('Tätigkeiten',u.taetigkeiten?'<span class="txt">'+esc(u.taetigkeiten)+'</span>':'')
 +kv('Dienstleistungen',u.dienst.filter(m=>m.bez||m.code).map(m=>`${esc(m.menge||1)} × ${esc(m.bez||m.code)}`).join('<br>'))
 +kv('Material',u.material.filter(matUsed).map(m=>`${esc(m.menge||1)} ${esc(m.einheit||'Stk')} ${esc(m.bez)}${m.nr?' ('+esc(m.nr)+')':''}`).join('<br>'))).join('')}
-${kv('Bezahlung',esc(o.bezahlung))}${kv('Techniker',esc(L.firma.techniker))}${kv('Fotos',o.fotos.length?`${o.fotos.filter(f=>f.typ==='vorher'&&!f.vid).length} vorher, ${o.fotos.filter(f=>f.typ==='nachher'&&!f.vid).length} nachher${nVid(o)?' · '+nVid(o)+(nVid(o)===1?' Video':' Videos'):''}`:'')}
+${zus(o)?kv('Betrag',zZeilen(o).map(m=>`${esc(m.bez||m.nr||m.code)}: ${hatPreis(m)?fr(zBetrag(m)):'<span class="zf">Preis fehlt</span>'}`).join('<br>')+`${zZeilen(o).length?'<br>':''}<b>Total CHF ${fr(zTotal(o))}</b> <span class="mut">(nur für Sie)</span>`):''}${kv('Bezahlung',esc(o.bezahlung))}${kv('Techniker',esc(L.firma.techniker))}${kv('Fotos',o.fotos.length?`${o.fotos.filter(f=>f.typ==='vorher'&&!f.vid).length} vorher, ${o.fotos.filter(f=>f.typ==='nachher'&&!f.vid).length} nachher${nVid(o)?' · '+nVid(o)+(nVid(o)===1?' Video':' Videos'):''}`:'')}
 ${done?kv('Auftragsstatus',esc(o.folge.join(', ')))+(o.folge.includes(FEHLER)&&o.nochTun?kv('Anmerkung zur Fehlermeldung','<span class="txt">'+esc(o.nochTun)+'</span>'):''):''}${done&&o.unterschrift&&o.unterschrift.bemerkung?kv(isAb?'Anmerkung':'Bemerkung Kunde','<span class="txt">'+esc(o.unterschrift.bemerkung)+'</span>'):''}</div>`;
 if(done){const ab=o.abgeschlossen||{};const zt=ab.zeit?new Date(ab.zeit):null;const wait=outSum[o.id]||[];const a=o.ablage;
 const st=!a?'<p class="mut">Noch nicht abgelegt.</p>':wait.length?`<div class="upl">${wait.map(x=>`<div><i></i>${esc(x)}</div>`).join('')}</div><p class="note">${auth!=='ok'?'Wartet auf die Microsoft-Anmeldung.':!online()?'Wartet auf Internet – wird automatisch hochgeladen.':'Wird hochgeladen…'}</p>`
@@ -913,16 +954,16 @@ ${folderBox(o)}<div class="mut">Dateiname</div><p style="margin:2px 0 10px;font-
 ${isAb?'':`<div class="sendbox"><button class="btn big" data-act="sendOpen">${IC.mail} Rapport an Endkunde senden</button>${versandHtml(o)}</div>`}
 <div class="row" style="margin-top:10px"><button class="btn big ${isAb?'':'plain'}" data-act="reablage">${IC.cloud} ${a?'Erneut in OneDrive ablegen':'In OneDrive ablegen'}</button><button class="btn big ghost" data-act="sharePdf">${IC.doc} PDF ansehen / teilen</button></div></div>
 ${o.unterschrift&&o.unterschrift.png?`<h2>Unterschrift</h2><img class="sigimg" src="${esc(o.unterschrift.png)}" alt="Unterschrift"><p class="mut">${esc(o.unterschrift.name)}</p>`:''}
-<h2>Zusammenfassung</h2>${sum}
+${zusBox(o)}<h2>Zusammenfassung</h2>${sum}
 <div class="row" style="margin-top:22px"><button class="btn ghost" data-act="reopen">Rapport wieder öffnen</button></div>`}
-return`<h2>Zusammenfassung</h2>${sum}
+return`${zus(o)?zusBox(o):''}<h2>Zusammenfassung</h2>${sum}
 ${miss.length?`<div class="warn"><b>Noch nicht ausgefüllt:</b><ul>${miss.map(x=>`<li>${x}</li>`).join('')}</ul></div>`:''}
 <h2>Auftragsstatus</h2><div class="opts">${FOLGE.map(x=>`<button class="chip" data-act="folge" data-v="${esc(x)}" aria-pressed="${o.folge.includes(x)}">${esc(x)}</button>`).join('')}</div>
 ${o.folge.includes(FEHLER)?`<div class="nochtun"><h3>Fehlermeldung Hersteller – was muss noch getan werden?</h3><textarea id="nochTun" data-f="nochTun" placeholder="z. B. Glas beschädigt geliefert, Ersatzglas beim Hersteller bestellt, Montage Seitenwand folgt" style="min-height:110px">${esc(o.nochTun)}</textarea></div>`:''}
 <p class="note">Für die Nachbearbeitung im Büro; steht auch im Rapport. Offene Punkte erscheinen in der Einsatzliste.</p>
 ${sigBox(o)}
 <h2>Abschliessen</h2><div class="form istd"><label>${istLbl(o)}<input type="date" data-f="istDatum" value="${esc(istTag(o))}" max="${hTag()}"></label></div><p class="note" id="istNote" style="margin:4px 0 14px">${esc(istNote(o))}</p>${folderBox(o)}<div class="row"><button class="btn big red" data-act="finish">${IC.pen} Abschliessen</button>${isAb?'':`<button class="btn big" data-act="finishSend">${IC.mail} Abschliessen und an Kunde senden</button>`}</div>
-<p class="note">${isAb?'Danach wird das PDF erstellt und zusammen mit den Fotos im Kundenordner abgelegt.':'Geht mit oder ohne Unterschrift. Danach wird das PDF erstellt und zusammen mit den Fotos im Kundenordner abgelegt. Mit «Abschliessen und an Kunde senden» geht danach gleich das Fenster zum Versenden auf (E-Mail, Nachrichten, AirDrop).'}</p>`}
+<p class="note">${isAb?'Danach wird das PDF erstellt und zusammen mit den Fotos im Kundenordner abgelegt.':'Geht mit oder ohne Unterschrift. Danach wird das PDF erstellt und zusammen mit den Fotos im Kundenordner abgelegt. Mit «Abschliessen und an Kunde senden» geht danach gleich das Fenster zum Versenden auf (E-Mail, Nachrichten, AirDrop).'}</p>${zus(o)?'':zusBox(o)}`}
 /* ---------- Unterschrift direkt im Reiter Rapport (freiwillig) ---------- */
 /* Entwurf Unterschrift / Anmerkung je Einsatz: sofort auf dem Gerät gespeichert, damit nichts verloren geht,
    wenn die App aus Versehen geschlossen wird, abstürzt oder kein Empfang da ist */
@@ -1026,6 +1067,7 @@ if(f.startsWith('kunde.'))delete akten[o.id];
 if(CNT[f]){if(el.value&&+el.value<0){o[f]='0';el.value='0';save(o)}kartSync(o)}
 if(/^ladung\.\d+\.(kartons|glaeser|pakete)$/.test(f)){if(el.value&&+el.value<0){setPath(o,f,'0');el.value='0'}ladTotal(o);ladSync(o,o.ladung[+f.split('.')[1]]);save(o);ladShow(o)}
 {const mm=/^((?:duschen\.\d+\.)?material\.\d+)\.(nr|bez|menge|einheit)$/.exec(f);if(mm){const r=getPath(o,mm[1]);if(mm[2]==='menge'&&r.st&&num(el.value)>0){r.st='';delete r.vor;save(o)}matShow(o,mm[1],true)}}   // Version 56
+if(/^(?:duschen\.\d+\.)?(?:dienst|material)\.\d+\.(?:menge|preis)$/.test(f))zShow(o);   // Version 58
 if(f.startsWith('aufwand.'))updAufwand(o);
 if(f==='abholDatum'){const t=$('#matOrt');if(t){t.textContent=matOrt(o);t.hidden=abgeholt(o).weg}}
 if(f==='istDatum'){const n=$('#istNote'),s=$('#sumDat');if(n)n.textContent=istNote(o);if(s)s.textContent=dFull(istTag(o))}
@@ -1034,7 +1076,7 @@ if((f==='art'||f==='materialTyp')&&edit)render();
 if(f==='dname'||/^duschen\.\d+\.name$/.test(f)){const j=f==='dname'?0:+f.split('.')[1]+1,t=document.querySelector(`.dtab[data-v="${j}"]`);if(t)t.innerHTML=dLbl(duList(o)[j].label)}});
 $('#main').addEventListener('change',e=>{const el=e.target;const f=el.dataset.f;if(!f||!cur())return;const o=cur();
 if(f==='istDatum'||f==='abholDatum'){const z=el.value>hTag();if(z||!el.value)el.value=f==='istDatum'?istTag(o):abgeholt(o).d;if(z)toast('Der Tag liegt in der Zukunft – bitte den Tag wählen, an dem es wirklich war')}
-const q=/^((?:duschen\.\d+\.)?material\.\d+)\.menge$/.exec(f);if(q){const r=getPath(o,q[1]);if(r&&mtNull(r)&&r.st!=='lager'){mtSet(r,0);save(o)}matShow(o,q[1])}
+const q=/^((?:duschen\.\d+\.)?material\.\d+)\.menge$/.exec(f);if(q){const r=getPath(o,q[1]);if(r&&mtNull(r)&&r.st!=='lager'){mtSet(r,0);save(o)}matShow(o,q[1]);zShow(o)}
 const m=/^((?:duschen\.\d+\.)?material)\.(\d+)\.nr$/.exec(f);if(m&&el.value){const known=matCatalog().find(x=>nrm(x.nr)===nrm(el.value)&&x.bez);const row=getPath(o,m[1])[+m[2]];if(known&&row&&!row.bez){row.bez=known.bez;if(!row.einheit)row.einheit=known.einheit;save(o);render()}}});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;const a=b.dataset.act,v=b.dataset.v,o=cur();
 switch(a){
@@ -1067,14 +1109,15 @@ case'set':setPath(o,b.dataset.f,v);save(o);render();break;
 case'pick':setPath(o,b.dataset.f,getPath(o,b.dataset.f)===v?'':v);save(o);render();break;
 case'catOpen':catModal(b.dataset.f);break;
 case'catPick':{const m=pickItems[+b.dataset.i],k=b.dataset.f;if(!m)break;const arr=getPath(o,k),ex=arr.find(r=>rowKey(k,r)===rowKey(k,m));
-if(ex&&k.endsWith('material'))mtSet(ex,mtSt(ex)==='ok'?mtQ(ex)+1:1);else if(ex)ex.menge=String(num(ex.menge||1)+1);else arr.push(k.endsWith('material')?{id:rid(),nr:m.nr,bez:m.bez,menge:'1',einheit:m.einheit}:{code:m.code,bez:m.bez||m.code,menge:'1',einheit:''});
+if(ex&&k.endsWith('material'))mtSet(ex,mtSt(ex)==='ok'?mtQ(ex)+1:1);else if(ex)ex.menge=String(num(ex.menge||1)+1);else arr.push(zNeu(o,k,k.endsWith('material')?{id:rid(),nr:m.nr,bez:m.bez,menge:'1',einheit:m.einheit}:{code:m.code,bez:m.bez||m.code,menge:'1',einheit:''}));
 save(o);render();pickDraw&&pickDraw();toast((ex?'Menge erhöht: ':'Hinzugefügt: ')+(m.bez||m.nr||m.code));break}
 case'catNew':{const k=b.dataset.f,t=(($('#cq')||{}).value||'').trim(),isM=k.endsWith('material'),isNr=isM&&/\d/.test(t)&&!/\s/.test(t);
-const row=isM?{id:rid(),nr:isNr?t:'',bez:isNr?'':t,menge:'1',einheit:''}:{code:'',bez:t,menge:'1',einheit:''};const arr=getPath(o,k);arr.push(row);save(o);close();render();
+const row=isM?{id:rid(),nr:isNr?t:'',bez:isNr?'':t,menge:'1',einheit:''}:{code:'',bez:t,menge:'1',einheit:''};const arr=getPath(o,k);arr.push(zNeu(o,k,row));save(o);close();render();
 const i=arr.length-1;setTimeout(()=>{const x=document.querySelector(`[data-f="${k}.${i}.${row.bez?'menge':'bez'}"]`);if(x){x.focus();x.scrollIntoView({block:'center'})}},60);break}
 case'matSt':case'matK':{const p=b.dataset.f,m=o&&getPath(o,p);if(!m)break;   // Version 56: gebraucht / zurück ans Lager, Anzahl
 if(a==='matK')mtSet(m,Math.max(0,(mtSt(m)==='lager'?0:mtQ(m))+(+v)));else if(b.dataset.s==='lager')mtSet(m,0);else if(mtSt(m)!=='ok')mtSet(m,num(m.menge)||num(m.gel)||num(m.vor)||1);
-save(o);matShow(o,p);break}
+save(o);matShow(o,p);zShow(o);break}
+case'zusNeu':{if(!o)break;const n=zusNeu(o);curId=n.id;tab='arbeiten';edit=false;render();scrollTo(0,0);toast('Zusatz-Rapport eröffnet – Kunde und Adresse sind übernommen');break}
 case'teilOpen':if(o)teileOpen(o,b.dataset.f);break;
 case'teilNimm':teileNimm(+v);break;
 case'delRow':getPath(o,b.dataset.f).splice(+v,1);save(o);render();break;
@@ -1322,7 +1365,8 @@ const y1=kvCol(xR,half,isAb?[['Name',A.name],['Adresse',abhAdr(o).join('\n')],['
 :[['Name',full(o)],['Adresse',[k.strasse,clean(k.plz+' '+k.ort)].filter(Boolean).join('\n')],['Telefon',telCH(k.tel)],['E-Mail',k.email],['Kontakt',[o.kontakt,telCH(o.kontaktTel)].filter(Boolean).join('\n')]],y);
 const y2=kvCol(M,half,[['Einsatz-Nr.',[o.nr,o.teil].filter(Boolean).join('  ·  ')],['Auftragsart',o.art],isAb?['Eingeladen',kartTxt(o)]:['Material',matTxt(o)],[isAb?'Abgeholt am':'Datum',dLong(rTag(o))],['Debitor-Best.-Nr.',o.bestellnr],['Bestelldaten',o.bestelldaten],['Vg.-Nr. Ware',o.vgnr],['Auftrags-Nr.',o.auftragsnr],['Meldungs-Nr.',o.meldungsnr],['AB-Nr.',o.abnr],['Hersteller',ohneDS(o.hersteller)],['Modell',o.modell],['Dusche',multi?'':o.dname],['Lösung',multi?'':o.loesung],['Duschen',multi?String(dl.length):''],['Bezahlung',o.bezahlung]],y);
 y=Math.max(y1,y2)+1;
-if(o.beschreibung||hasLad(o)){sec('Auftrag');if(o.beschreibung)para(ohneDS(o.beschreibung));if(hasLad(o))para(ladList(o).map(t=>'• '+t).join('\n')+'\nTotal: '+(kartTxt(o)||'–'))}
+/* Version 58 (Wunsch Toni): Der Auftragstext (o.beschreibung) mit den Notizen bleibt in der App; im Rapport steht nur, was gemacht wurde. Die Ladeliste bleibt. */
+if(hasLad(o)){sec('Ladeliste');para(ladList(o).map(t=>'• '+t).join('\n')+'\nTotal: '+(kartTxt(o)||'–'))}
 if(!isAb){   // Abholung ist pauschal: ohne Arbeitszeit
 sec('Arbeitszeit');need(16);
 const zs=ivs(o).filter(iv=>iv.von||iv.bis),z0=zs[0]||{},zN=zs[zs.length-1]||{};
@@ -1337,7 +1381,7 @@ need(10);font(9.5,'bold');d.text('Ausgeführte Arbeiten',M,y);y+=4.7;para(ohneDS
 else if(!isAb||String(u.taetigkeiten||'').trim()){sec('Ausgeführte Arbeiten');para(ohneDS(u.taetigkeiten))}
 if(mat.length||dn.length){if(multi)y+=4;else sec(mat.length&&dn.length?'Dienstleistungen & Material':mat.length?'Material':'Dienstleistungen');
 const hasNr=mat.some(m=>m.nr);   // Codes der Dienstleistungen erscheinen nicht im Rapport; Dienstleistungen vor Material
-table(['Art.-Nr.','Bezeichnung','Menge'],[...dn.map(m=>['',m.bez||m.code,m.menge||'1']),...mat.map(m=>[m.nr,m.bez||m.nr,mg(m)])],hasNr?[38,CW-64,26]:[0,CW-26,26])}}
+table(['Art.-Nr.','Bezeichnung','Menge'],[...dn.map(m=>['',m.bez||m.code,(m.menge||'1')+(zus(o)&&m.einheit?' '+m.einheit:'')]),...mat.map(m=>[m.nr,m.bez||m.nr,mg(m)])],hasNr?[38,CW-64,26]:[0,CW-26,26])}}
 if(o.folge.length){sec('Auftragsstatus');para(o.folge.join(', '));
 if(o.nochTun&&o.folge.includes(FEHLER)){y+=2;need(10);font(8.5,'normal',GREY);d.text('Anmerkung zur Fehlermeldung',M,y);y+=4.7;para(ohneDS(o.nochTun))}}
 /* Unterschrift (bei Abholung nur die Bemerkung) */
@@ -1391,7 +1435,7 @@ setInterval(()=>{const el=$('#run'),o=cur();if(el&&o)el.textContent=runTxt(o)},1
 (async()=>{await initAuth();if(neuAn&&!(view==='order'&&laeuft(cur())))aufHeute();await refreshOutSum();render();if(view==='list'&&!L.ui.day)scrollToToday();if(auth==='ok')syncAll();else setSync(auth==='aus'?'lokal':'login')})();
 /* Neue App-Version selbst laden: beim Zurückholen der App nach Updates fragen und neu laden, sobald nichts in Arbeit ist
    (keine Eingabe, kein offenes Fenster, keine ungespeicherte Unterschrift, kein Abgleich). APPV = Nummer in sw.js */
-const APPV=57;
+const APPV=58;
 /* nach einem Update kurz melden, welche Version jetzt läuft (auch beim ersten Update aus einer Version ohne diese Meldung);
    nach dem Knopf «Aktualisieren» melden, dass neu geladen wurde */
 try{const pv=+localStorage.getItem('rapport-ac-appv')||0,rf=sessionStorage.getItem('rapport-ac-refresh');sessionStorage.removeItem('rapport-ac-refresh');

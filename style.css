@@ -241,6 +241,18 @@ fieldset:disabled{opacity:.75}
 .m1 input{min-height:46px}
 .m1 .del{width:44px}
 .mat.lager .m1 input{color:var(--mut)}
+/* Version 58: Zusatzarbeit – Preis pro Zeile */
+.m1.z{grid-template-columns:minmax(0,1fr) 44px}
+.m2 .zp{display:inline-flex;flex-direction:row;align-items:center;gap:6px;margin:0;color:var(--mut);font-weight:600}
+.m2 .zp input{width:104px;min-height:46px;text-align:right}
+.m2 .zp.zm input{width:74px}
+.zt{font-weight:600;margin-left:auto;padding-right:6px;font-variant-numeric:tabular-nums}
+.mh:empty{display:none}
+.zf{color:var(--warn);font-weight:600}
+.intern.zus{border-color:var(--wine2)}
+.intern.zus h2{color:var(--wine2)}
+.zus .btn{width:100%}
+.zus .zl{justify-content:space-between;margin-bottom:10px}
 .m2{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:8px}
 .mst{display:inline-flex;flex-wrap:wrap;gap:8px}
 .mst .lst{min-height:44px;padding:0 14px;font-size:15px}
