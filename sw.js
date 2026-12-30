@@ -75,8 +75,9 @@
    Version 58: Zusatzarbeit über die eigene Firma – aus einem Hersteller-Auftrag ein eigener Rapport für denselben Kunden, mit Preis pro Zeile und Total
    (nur in der App sichtbar); der Auftragstext mit den Notizen steht nicht mehr im Rapport-PDF, nur noch in der App.
    Version 59: Auftragsliste nach der wirklichen Arbeitszeit, sobald ein Auftrag abgeschlossen ist; ein Zusatz-Rapport hat von Anfang an
-   eine Uhrzeit und steht vor oder nach dem Hersteller-Auftrag statt am Schluss. */
-const VERSION = 'rapport-ac-59';
+   eine Uhrzeit und steht vor oder nach dem Hersteller-Auftrag statt am Schluss.
+   Version 60: eigene Rechnungsadresse neben der Objektadresse in jedem Rapport (App und PDF); der Zusatz-Rapport nennt den Hersteller-Auftrag nicht mehr. */
+const VERSION = 'rapport-ac-60';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './logo.png', './maps.svg', './apple-maps.svg',
   './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js', './msal-browser.min.js', './drops.js', './teile.js'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
